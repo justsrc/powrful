@@ -1,86 +1,74 @@
-# Powerflow
+# Powrful
 
-![Powerflow Screenshot](https://raw.githubusercontent.com/lzt1008/powerflow/assets/screenshot.png)
-
-Powerflow is a macOS application designed to monitor the **power usage** and **charging status** of your devices. With Powerflow, you can gain insights into your device's power consumption.
+Powrful is a macOS desktop and menu bar application for monitoring power draw, battery metrics, and charging sessions on your Mac and connected iOS devices. Built with Tauri 2, Vue 3, TypeScript, and Rust, it reads Mac hardware telemetry from IOKit and AppleSMC and connects to iOS devices through Apple's MobileDevice framework.
 
 ## Features
 
-- 🖥️ **Monitoring**: Monitor your Mac and iOS devices power consumption and charging status in real-time.
-- 📊 **Detailed Insights**: View historical power usage and charging trends.
-- 🚀 **Lightweight and Fast**: Designed with performance in mind for seamless operation.
+- **Live power flow and telemetry.** Inspect adapter input, charging or discharging watts, screen and SoC power draw, power loss, battery level, battery health, cycle count, temperature, and design capacity.
+- **Menu bar popover.** Track live power usage from the macOS menu bar and open a compact status popover from the tray icon.
+- **iOS device monitoring.** View battery and charging telemetry for iOS devices connected over USB or Wi-Fi.
+- **Charging history and export.** Record charging sessions in a local SQLite database, view power curves over time, and export session data as JSON.
+- **Configurable interface.** Configure light, dark, or system appearance, English or Simplified Chinese locales, polling intervals, and the menu bar metric.
 
----
+## Prerequisites
 
-## Installation
+Building and running Powrful from source requires macOS with these tools installed:
 
-### Manual Installation
-1. Download the latest `.dmg` file from the [Releases](https://github.com/lzt1008/powerflow/releases) page.
-2. Open the `.dmg` file and drag the Powerflow app to your Applications folder.
-3. If you encounter an error, try the following steps:
-- Open **System Preferences** > **Security & Privacy**.
-- In the **General** tab, you will see a message about Powerflow being blocked.
-- Click **"Open Anyway"**.
-- Confirm the dialog that appears by clicking **"Open"**.
+- Xcode or Apple Command Line Tools for macOS SDK frameworks
+- Rust stable toolchain
+- Node.js
+- `pnpm`
 
-### Install via Homebrew
+## Getting started
 
-Open your terminal and run the following command:
+Install dependencies and launch the desktop app in development mode:
 
 ```bash
-brew tap lzt1008/powerflow
-brew install --cask powerflow
+pnpm install
+pnpm tauri dev
 ```
+
+Build a release macOS application bundle:
+
+```bash
+pnpm tauri build
+```
+
+## Developer tooling
+
+This repository uses `lefthook` for git hooks, installed via `postinstall`. Run common tasks with either `pnpm` or `make`:
+
+| Task | `pnpm` | `make` |
+| --- | --- | --- |
+| Install dependencies | `pnpm install` | `make install` |
+| Start frontend dev server | `pnpm dev` | `make dev` |
+| Build frontend bundle | `pnpm build` | `make build` |
+| Run JS and Rust tests | `pnpm test` | `make test` |
+| Run Rust tests only | `pnpm test:rust` | `make test-rust` |
+| Watch JS tests | `pnpm test:watch` | `make test-watch` |
+| Lint JS and Vue files | `pnpm lint` | `make lint` |
+| Lint Rust with Clippy | `pnpm lint:rust` | `make lint-rust` |
+| Typecheck Vue and TypeScript | `pnpm typecheck` | `make typecheck` |
+| Format Rust and JS files | `pnpm format` | `make format` |
+| Check formatting and lint | `pnpm format:check` | `make format-check` |
+| Clean build artifacts | - | `make clean` |
+
+The `pre-commit` hook formats and lints staged files, checks Rust formatting, and runs `gitleaks` when installed. Install `gitleaks` with `brew install gitleaks` to enable local secret scanning, or commits skip that check with a notice. The `pre-push` hook runs `pnpm typecheck`, `pnpm exec vitest run`, and `pnpm format:check`. Run `pnpm lint:rust` and `pnpm test:rust` on demand before pushing Rust changes, as CI runs them on pull requests.
 
 ## Contributing
 
-We welcome contributions! Here's how you can help:
+1. Fork the repository and create a branch from `main`.
+2. Make your changes and verify formatting, typechecking, linting, and tests.
+3. Open a pull request against `justsrc/powrful`.
 
-1. Fork the repository.
-2. Create a new branch for your feature or bugfix.
-3. Commit your changes and push them to your branch.
-4. Create a pull request for review.
+## Acknowledgements
 
-### Developer tooling
-
-This repo uses [lefthook](https://github.com/evilmartians/lefthook) for git hooks,
-installed automatically via `postinstall`. All checks are exposed both as `pnpm`
-scripts and `make` targets:
-
-| Task                | pnpm                | make              |
-| ------------------- | ------------------- | ----------------- |
-| Install deps        | `pnpm install`      | `make install`    |
-| Dev server          | `pnpm dev`          | `make dev`        |
-| Build               | `pnpm build`        | `make build`      |
-| Test (JS + Rust)    | `pnpm test`         | `make test`       |
-| Rust tests only     | `pnpm test:rust`    | `make test-rust`  |
-| Test watch (JS)     | `pnpm test:watch`   | `make test-watch` |
-| Lint (JS)           | `pnpm lint`         | `make lint`       |
-| Lint (Rust/clippy)  | `pnpm lint:rust`    | `make lint-rust`  |
-| Typecheck           | `pnpm typecheck`    | `make typecheck`  |
-| Format (auto-fix)   | `pnpm format`       | `make format`     |
-| Format check        | `pnpm format:check` | `make format-check` |
-| Clean build output  | –                    | `make clean`      |
-
-The `pre-commit` hook lints/auto-formats staged files and runs a secret scan;
-`pre-push` runs typecheck, the JS test suite, and the format check.
-
-- **Secret scan** uses [gitleaks](https://github.com/gitleaks/gitleaks).
-  Install it with `brew install gitleaks` (or from the gitleaks releases page).
-  If it isn't installed, the scan is **skipped** with a notice rather than
-  blocking your commit.
-- **`AGENTS.md`** is intentionally excluded from version control (it holds local
-  agent/editor instructions that vary per developer and needn't be shared).
-- Rust linting (`clippy`) and the full Rust test suite are runnable on demand via
-  `pnpm lint:rust` and `pnpm test:rust`; they are kept out of the `pre-push` path
-  to keep pushes fast.
+Powrful is a fork of [Powerflow](https://github.com/lzt1008/powerflow) by [lzt1008](https://github.com/lzt1008).
 
 ## License
 
-Powerflow is released under the [MIT License](https://github.com/lzt1008/powerflow/blob/main/LICENSE). Feel free to use, modify, and distribute this software as per the license terms.
+Powrful is released under the [MIT License](LICENSE).
 
-## Feedback and Support
+## Issues
 
-We'd love to hear from you! If you have any feedback, issues, or suggestions, please [open an issue](https://github.com/lzt1008/powerflow/issues) on GitHub
-
-Thank you for using Powerflow! 🚀
+Report bugs or request features through [GitHub issues](https://github.com/justsrc/powrful/issues).
