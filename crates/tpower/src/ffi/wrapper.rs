@@ -6,7 +6,6 @@ use core_foundation::{
     propertylist::kCFPropertyListXMLFormat_v1_0,
     string::{CFString, CFStringRef},
 };
-use scopefn::Run;
 
 use crate::{
     cfstr,
@@ -14,8 +13,8 @@ use crate::{
         AMDServiceConnectionInvalidate, AMDServiceConnectionReceiveMessage,
         AMDServiceConnectionRef, AMDServiceConnectionSendMessage, AMDeviceConnect,
         AMDeviceCopyDeviceIdentifier, AMDeviceCopyValue, AMDeviceDisconnect,
-        AMDeviceGetInterfaceType, AMDeviceIsPaired, AMDevicePair, AMDeviceRef,
-        AMDeviceSecureStartService, AMDeviceStartSession, AMDeviceStopSession,
+        AMDeviceGetInterfaceType, AMDeviceIsPaired, AMDevicePair, AMDeviceRef, AMDeviceRelease,
+        AMDeviceRetain, AMDeviceSecureStartService, AMDeviceStartSession, AMDeviceStopSession,
         AMDeviceValidatePairing, InterfaceType,
     },
 };
@@ -29,23 +28,22 @@ impl ServiceConnection {
     fn start(device: AMDeviceRef, service_name: &str) -> Result<Self, DeviceError> {
         unsafe {
             let service_name = cfstr!(service_name);
-            let service_ptr: AMDServiceConnectionRef = null_mut();
+            // Out-parameter: must be a mutable place, otherwise the compiler may
+            // assume it is still null after the call.
+            let mut service_ptr: AMDServiceConnectionRef = null_mut();
 
             let result = AMDeviceSecureStartService(
                 device,
                 service_name.as_concrete_TypeRef(),
                 null_mut(),
-                &service_ptr,
+                &mut service_ptr,
             );
 
-            if result != 0 {
-                return Err(DeviceError::ServiceStart(result));
+            match result {
+                0 if !service_ptr.is_null() => Ok(ServiceConnection(service_ptr)),
+                0 => Err(DeviceError::Service(-1)),
+                err => Err(DeviceError::Service(err)),
             }
-            if service_ptr.is_null() {
-                return Err(DeviceError::ServiceStart(-1));
-            }
-
-            Ok(ServiceConnection(service_ptr))
         }
     }
 
@@ -62,12 +60,19 @@ impl ServiceConnection {
 
     pub fn receive(&self) -> Result<CFDictionaryRef, i32> {
         unsafe {
-            let response: CFDictionaryRef = null_mut();
-            AMDServiceConnectionReceiveMessage(self.0, &response, null(), null(), null(), null())
-                .run(|res| match res {
-                    0 => Ok(response),
-                    _ => Err(res),
-                })
+            let mut response: CFDictionaryRef = null_mut();
+            match AMDServiceConnectionReceiveMessage(
+                self.0,
+                &mut response,
+                null(),
+                null(),
+                null(),
+                null(),
+            ) {
+                0 if !response.is_null() => Ok(response),
+                0 => Err(-1),
+                err => Err(err),
+            }
         }
     }
 }
@@ -80,11 +85,15 @@ impl Drop for ServiceConnection {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug)]
 pub struct Device {
     pub device: AMDeviceRef,
     pub udid: String,
     pub interface_type: InterfaceType,
+    /// Only tear down what this wrapper actually set up: the detach
+    /// notification creates a second wrapper around the same `AMDeviceRef`.
+    connected: bool,
+    session_active: bool,
 }
 
 unsafe impl Send for Device {}
@@ -106,23 +115,29 @@ pub enum DeviceError {
     Session(i32),
 
     #[error("couldn't start service: {0}")]
-    ServiceStart(i32),
+    Service(i32),
 }
 
 impl Device {
+    /// Wrap `device`, taking a reference of our own: the notification's
+    /// reference is only guaranteed for the duration of the callback.
+    ///
     /// # Safety
     /// `device` must be a valid AMDeviceRef
     pub unsafe fn new(device: AMDeviceRef) -> Self {
-        let udid_ref = unsafe { AMDeviceCopyDeviceIdentifier(device) };
-        let udid = if udid_ref.is_null() {
+        let device = unsafe { AMDeviceRetain(device) };
+        let id = unsafe { AMDeviceCopyDeviceIdentifier(device) };
+        let udid = if id.is_null() {
             String::new()
         } else {
-            unsafe { CFString::wrap_under_create_rule(udid_ref) }.to_string()
+            unsafe { CFString::wrap_under_create_rule(id) }.to_string()
         };
         Self {
             device,
             udid,
             interface_type: unsafe { AMDeviceGetInterfaceType(device) },
+            connected: false,
+            session_active: false,
         }
     }
 
@@ -155,16 +170,22 @@ impl Device {
         interface_type
     }
 
-    pub fn connect(&self) -> Result<(), DeviceError> {
+    pub fn connect(&mut self) -> Result<(), DeviceError> {
         match unsafe { AMDeviceConnect(self.device) } {
-            0 => Ok(()),
+            0 => {
+                self.connected = true;
+                Ok(())
+            }
             err => Err(DeviceError::Connect(err)),
         }
     }
 
-    pub fn disconnect(&self) {
-        unsafe { AMDeviceStopSession(self.device) };
-        unsafe { AMDeviceDisconnect(self.device) };
+    pub fn disconnect(&mut self) {
+        self.stop_session();
+        if self.connected {
+            unsafe { AMDeviceDisconnect(self.device) };
+            self.connected = false;
+        }
     }
 
     pub fn is_paired(&self) -> bool {
@@ -185,27 +206,32 @@ impl Device {
         }
     }
 
-    pub fn start_session(&self) -> Result<(), DeviceError> {
+    pub fn start_session(&mut self) -> Result<(), DeviceError> {
         match unsafe { AMDeviceStartSession(self.device) } {
-            0 => Ok(()),
+            0 => {
+                self.session_active = true;
+                Ok(())
+            }
             err => Err(DeviceError::Session(err)),
         }
     }
 
-    pub fn stop_session(&self) {
-        unsafe {
-            AMDeviceStopSession(self.device);
+    pub fn stop_session(&mut self) {
+        if self.session_active {
+            unsafe { AMDeviceStopSession(self.device) };
+            self.session_active = false;
         }
     }
 
-    pub fn prepare_device(&self) -> Result<(), DeviceError> {
+    /// Connect, pair if needed and start a session. On failure, `Drop` (or
+    /// the next `disconnect`) undoes whatever was set up.
+    pub fn prepare_device(&mut self) -> Result<(), DeviceError> {
         self.connect()?;
         if !self.is_paired() {
             self.pair()?;
         }
         self.validate_pairing()?;
-        self.start_session()?;
-        Ok(())
+        self.start_session()
     }
 
     pub fn start_service(&self, service_name: &str) -> Result<ServiceConnection, DeviceError> {
@@ -215,8 +241,8 @@ impl Device {
 
 impl Drop for Device {
     fn drop(&mut self) {
-        self.stop_session();
         self.disconnect();
+        unsafe { AMDeviceRelease(self.device) };
     }
 }
 
@@ -233,7 +259,7 @@ mod tests {
     #[test]
     fn service_start_error_formats_code() {
         assert_eq!(
-            DeviceError::ServiceStart(-402653158).to_string(),
+            DeviceError::Service(-402653158).to_string(),
             "couldn't start service: -402653158"
         );
     }
