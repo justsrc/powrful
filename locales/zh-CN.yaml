@@ -15,6 +15,7 @@ status:
   charging_power: 充电功率
   offline: 离线
   on_battery: 电池供电
+  power_adapter: 电源适配器
   system_power: 系统功率
   to_full: 充满
   to_empty: 耗尽

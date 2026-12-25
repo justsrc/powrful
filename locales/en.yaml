@@ -14,6 +14,7 @@ times: times
 
 status:
   on_battery: On Battery
+  power_adapter: Power Adapter
   offline: offline
   charging_power: Charging Power
   system_power: System Power

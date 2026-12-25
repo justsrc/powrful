@@ -14,7 +14,7 @@ const adapterLabel = computed(() => power.value.adapterName?.trim() || '')
 
 <template>
   <div v-if="!power.isLoading">
-    {{ power.isExternalPower ? (adapterLabel || $t('flow.adapter_power')) : $t('status.on_battery') }}
+    {{ power.isExternalPower ? (adapterLabel || $t('status.power_adapter')) : $t('status.on_battery') }}
     <template v-if="!rawData.isLocal && rawData.offline">
       <span>·</span>
       {{ $t('status.offline') }}
