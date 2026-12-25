@@ -272,6 +272,11 @@ mod tests {
                 <key>Current</key><integer>4800</integer>
                 <key>Description</key><string>Test adapter description</string>
             </dict>
+            <key>BatteryData</key><dict>
+                <key>FullChargeCapacity</key><integer>8322</integer>
+                <key>DesignCapacity</key><integer>8694</integer>
+                <key>RemainingCapacity</key><integer>7623</integer>
+            </dict>
             <key>PowerTelemetryData</key><dict>
                 <key>AdapterEfficiencyLoss</key><integer>101</integer>
                 <key>BatteryPower</key><integer>-5000000001</integer>
@@ -328,6 +333,11 @@ mod tests {
             adapter.description.as_deref(),
             Some("Test adapter description")
         );
+
+        let battery = converted.battery_data.unwrap();
+        assert_eq!(battery.full_charge_capacity, Some(8322));
+        assert_eq!(battery.design_capacity, Some(8694));
+        assert_eq!(battery.remaining_capacity, Some(7623));
 
         let telemetry = converted.power_telemetry_data.unwrap();
         assert_eq!(telemetry.adapter_efficiency_loss, 101);
