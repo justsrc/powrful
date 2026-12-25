@@ -62,6 +62,8 @@ settings:
   system_total: 系统总功率
   show_charging_power: 显示充电功率
   show_charging_power_desc: 在充电时显示充电功率而非系统功率
+  hide_on_startup: 启动时隐藏窗口
+  hide_on_startup_desc: 启动后仅显示在菜单栏，不打开主窗口
   about: 关于
   build: 构建
   license: 许可证

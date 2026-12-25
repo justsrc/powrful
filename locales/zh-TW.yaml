@@ -65,6 +65,8 @@ settings:
   heatpipe_power: SoC功耗
   show_charging_power: 顯示充電功率
   show_charging_power_desc: 充電時顯示充電功率而非系統功率
+  hide_on_startup: 啟動時隱藏視窗
+  hide_on_startup_desc: 啟動後僅顯示在選單列，不開啟主視窗
   about: 關於
   version: 版本
   build: 建置
