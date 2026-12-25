@@ -34,31 +34,10 @@ Build a release macOS application bundle:
 pnpm tauri build
 ```
 
-## Developer tooling
-
-This repository uses `lefthook` for git hooks, installed via `postinstall`. Run common tasks with either `pnpm` or `make`:
-
-| Task | `pnpm` | `make` |
-| --- | --- | --- |
-| Install dependencies | `pnpm install` | `make install` |
-| Start frontend dev server | `pnpm dev` | `make dev` |
-| Build frontend bundle | `pnpm build` | `make build` |
-| Run JS and Rust tests | `pnpm test` | `make test` |
-| Run Rust tests only | `pnpm test:rust` | `make test-rust` |
-| Watch JS tests | `pnpm test:watch` | `make test-watch` |
-| Lint JS and Vue files | `pnpm lint` | `make lint` |
-| Lint Rust with Clippy | `pnpm lint:rust` | `make lint-rust` |
-| Typecheck Vue and TypeScript | `pnpm typecheck` | `make typecheck` |
-| Format Rust and JS files | `pnpm format` | `make format` |
-| Check formatting and lint | `pnpm format:check` | `make format-check` |
-| Clean build artifacts | - | `make clean` |
-
-The `pre-commit` hook formats and lints staged files, checks Rust formatting, and runs `gitleaks` when installed. Install `gitleaks` with `brew install gitleaks` to enable local secret scanning, or commits skip that check with a notice. The `pre-push` hook runs `pnpm typecheck`, `pnpm exec vitest run`, and `pnpm format:check`. Run `pnpm lint:rust` and `pnpm test:rust` on demand before pushing Rust changes, as CI runs them on pull requests.
-
 ## Contributing
 
 1. Fork the repository and create a branch from `main`.
-2. Make your changes and verify formatting, typechecking, linting, and tests.
+2. Make your changes and follow the [developer tooling guide](docs/developer-tooling.md) for scripts, git hooks, and CI checks.
 3. Open a pull request against `justsrc/powrful`.
 
 ## Acknowledgements
