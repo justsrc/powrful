@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { UnwrapRef } from 'vue'
+import { buildPowerBarLayout } from '@/lib/powerBar'
 import { useI18n } from 'vue-i18n'
 
 const power = usePower()
@@ -35,52 +36,29 @@ interface BarData {
 
 const data = ref<BarData>()
 const handle = watchEffect(() => {
-  const parts: Record<string, number> = {
-    systemTotal: Math.max(power.value.systemLoad, 0),
-  }
+  const { parts, offsets, sum } = buildPowerBarLayout({
+    systemLoad: power.value.systemLoad,
+    systemIn: power.value.systemIn,
+    efficiencyLoss: power.value.efficiencyLoss,
+    brightnessPower: power.value.brightnessPower,
+    heatpipePower: power.value.heatpipePower,
+    isCharging: power.value.isCharging,
+    isExternalPower: power.value.isExternalPower,
+    isRemote: power.value.isRemote,
+  })
 
-  const onExternalPower = power.value.isExternalPower
-  const efficiencyLoss = Math.max(power.value.efficiencyLoss, 0)
-
-  if (onExternalPower) {
-    const batteryIn = Math.max(power.value.systemIn - parts.systemTotal, 0)
-    if (batteryIn > 0)
-      parts.batteryIn = batteryIn
-    if (efficiencyLoss > 0)
-      parts.powerLoss = efficiencyLoss
-  }
-
-  if (!power.value.isRemote) {
-    parts.screen = Math.max(power.value.brightnessPower, 0)
-    parts.heatpipe = Math.max(power.value.heatpipePower, 0)
-    parts.systemOther = Math.max(parts.systemTotal - parts.screen - parts.heatpipe, 0)
-    delete parts.systemTotal
-  }
-
-  let current = 0
-  const sorted = Object.entries(parts)
-    .sort((a, b) => b[1] - a[1])
-    .map(([key, value]) => {
-      const ret = [key, current] as const
-      current += value
-      return ret
-    })
-
-  const sum = onExternalPower
-    ? Math.max(power.value.systemIn + efficiencyLoss, parts.systemOther ?? parts.systemTotal ?? 0, current)
-    : Math.max(power.value.systemLoad, current)
-  const safeSum = sum > 0 ? sum : 1
   data.value = {
     parts: Object.entries(parts)
-      .map(([key, value]) =>
-        [key, {
+      .map(([key, value]) => {
+        const { left, rank } = offsets[key]
+        return [key, {
           value,
-          left: sorted[sorted.findIndex(([k]) => k === key)][1] / safeSum,
-          color: colors[sorted.findIndex(([k]) => k === key)],
+          left: left / sum,
+          color: colors[rank],
           locale: localeMap.value[key as keyof UnwrapRef<typeof localeMap>],
-        }],
-      ),
-    sum: safeSum,
+        }]
+      }),
+    sum,
   }
 })
 
@@ -93,7 +71,8 @@ watchEffect(() => {
 
 <template>
   <!-- Charging: total = powerloss + screen + heatpipe + system other + battery in -->
-  <!-- Not Charging: total = screen + heatpipe + system other -->
+  <!-- External idle: total = powerloss + screen + heatpipe + system other -->
+  <!-- Battery: total = screen + heatpipe + system other -->
   <div
     v-if="data"
     class="relative h-3 overflow-hidden rounded flex transition-all duration-500"
