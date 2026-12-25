@@ -50,12 +50,16 @@ pub fn start_device_listener() -> mpsc::Receiver<DeviceMessage> {
         let tx = tx.clone();
 
         async_runtime::spawn(async move {
-            tx.send(DeviceMessage {
-                device,
-                action: info.action,
-            })
-            .await
-            .unwrap();
+            if tx
+                .send(DeviceMessage {
+                    device,
+                    action: info.action,
+                })
+                .await
+                .is_err()
+            {
+                log::error!("failed to queue device message");
+            }
             mem::forget(tx);
         });
     }
@@ -93,7 +97,11 @@ pub fn start_device_sender(handle: AppHandle) -> async_runtime::JoinHandle<()> {
                             Ok(res) => DevicePowerTickEvent {
                                 udid: device.udid.clone(),
                                 data: NormalizedResource::from(&res),
-                            }.emit(&handle).unwrap(),
+                            }
+                            .emit(&handle)
+                            .unwrap_or_else(|error| {
+                                log::error!("failed to emit device power telemetry: {error}")
+                            }),
                             Err(err) => {
                                 log::error!("Failed to get IORegistry: {err}");
                             }
@@ -103,18 +111,32 @@ pub fn start_device_sender(handle: AppHandle) -> async_runtime::JoinHandle<()> {
                 Some(DeviceMessage { device, action }) = rx.recv() => {
                     match action {
                         Action::Attached => {
-                            // unwrap pair
-                            device.prepare_device().unwrap();
-                            let conn = device.start_service("com.apple.mobile.diagnostics_relay");
+                            if let Err(error) = device.prepare_device() {
+                                log::error!("failed to prepare device {}: {error}", device.udid);
+                                continue;
+                            }
+                            let conn =
+                                match device.start_service("com.apple.mobile.diagnostics_relay") {
+                                    Ok(conn) => conn,
+                                    Err(error) => {
+                                        log::error!(
+                                            "failed to start diagnostics service for {}: {error}",
+                                            device.udid
+                                        );
+                                        continue;
+                                    }
+                                };
 
                             DeviceEvent {
                                 udid: device.udid.clone(),
-                                // must call `device.name()` after `device.prepare_device()`
-                                // or name will be empty causing panic
                                 name: device.name(),
                                 interface: device.interface_type,
                                 action,
-                            }.emit(&handle).unwrap();
+                            }
+                            .emit(&handle)
+                            .unwrap_or_else(|error| {
+                                log::error!("failed to emit device event: {error}")
+                            });
 
                             devices.insert(device, conn);
                         },
@@ -125,7 +147,11 @@ pub fn start_device_sender(handle: AppHandle) -> async_runtime::JoinHandle<()> {
                                 name: String::new(),
                                 interface: device.interface_type,
                                 action,
-                            }.emit(&handle).unwrap();
+                            }
+                            .emit(&handle)
+                            .unwrap_or_else(|error| {
+                                log::error!("failed to emit device event: {error}")
+                            });
                             devices.remove(&device);
                         },
                         _ => ()
@@ -142,19 +168,24 @@ pub fn setup_device_listener(app: AppHandle) {
         let app_state = app.state::<DeviceState>();
 
         use scopefn::Run;
-        app_state
-            .write()
-            .unwrap()
-            .entry(event.udid.clone())
-            .or_insert_with(|| (event.name, HashSet::new()))
-            .run(|e| match event.action {
-                Action::Attached => {
-                    e.1.insert(event.interface);
-                }
-                Action::Detached => {
-                    e.1.remove(&event.interface);
-                }
-                _ => (),
-            });
+        match app_state.write() {
+            Ok(mut state) => {
+                state
+                    .entry(event.udid.clone())
+                    .or_insert_with(|| (event.name, HashSet::new()))
+                    .run(|e| match event.action {
+                        Action::Attached => {
+                            e.1.insert(event.interface);
+                        }
+                        Action::Detached => {
+                            e.1.remove(&event.interface);
+                        }
+                        _ => (),
+                    });
+            }
+            Err(_) => {
+                log::error!("device state lock poisoned");
+            }
+        };
     });
 }

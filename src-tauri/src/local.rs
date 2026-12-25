@@ -7,6 +7,7 @@ use tauri_plugin_pinia::ManagerExt;
 use tauri_specta::Event;
 use tokio::{select, sync::mpsc, time};
 use tpower::{
+    de::IORegistry,
     ffi::smc::{SMCConnection, SMCPowerData, SMCReadSensor},
     provider::{get_mac_ioreg, NormalizedResource},
 };
@@ -55,12 +56,106 @@ pub struct PowerTickEvent {
     pub data: NormalizedResource,
 }
 
+fn build_local_resource(ioreg: &IORegistry, smc: Option<&SMCPowerData>) -> NormalizedResource {
+    match smc {
+        Some(smc_data) => (ioreg, smc_data).into(),
+        None => {
+            let mut resource = NormalizedResource::from(ioreg);
+            resource.is_local = true;
+            resource
+        }
+    }
+}
+
+fn local_status_bar_value(
+    smc: Option<&SMCPowerData>,
+    resource: &NormalizedResource,
+    status_bar_item: &StatusBarItem,
+    show_charging: bool,
+) -> f32 {
+    if let Some(smc_data) = smc {
+        return status_bar_text(smc_data, status_bar_item, show_charging);
+    }
+    if resource.is_charging && show_charging {
+        return resource.system_in;
+    }
+    match status_bar_item {
+        StatusBarItem::System => resource.system_load,
+        StatusBarItem::Screen => resource.brightness_power,
+        StatusBarItem::Heatpipe => resource.heatpipe_power,
+    }
+}
+
+fn emit_power_snapshot<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    smc_conn: Option<&mut SMCConnection>,
+    status_bar_item: &StatusBarItem,
+    show_charging: bool,
+) {
+    let smc = smc_conn.map(SMCReadSensor::read_sensor);
+    match get_mac_ioreg() {
+        Ok(registry) => {
+            let data = build_local_resource(&registry, smc.as_ref());
+            let value = local_status_bar_value(smc.as_ref(), &data, status_bar_item, show_charging);
+            PowerUpdatedEvent::new(value)
+                .emit(app)
+                .unwrap_or_else(|error| log::error!("failed to emit power update: {error}"));
+            if let Err(error) = (PowerTickEvent { data }).emit(app) {
+                log::error!("failed to emit power telemetry: {error}");
+            }
+        }
+        Err(error) => {
+            if let Some(smc_data) = smc.as_ref() {
+                PowerUpdatedEvent::new_with(smc_data, status_bar_item, show_charging)
+                    .emit(app)
+                    .unwrap_or_else(|error| log::error!("failed to emit power update: {error}"));
+            }
+            log::error!("failed to read power telemetry: {error}");
+        }
+    }
+}
+
+fn emit_status_bar_update<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    smc_conn: Option<&mut SMCConnection>,
+    status_bar_item: &StatusBarItem,
+    show_charging: bool,
+) {
+    let value = match smc_conn {
+        Some(conn) => {
+            let smc = conn.read_sensor();
+            status_bar_text(&smc, status_bar_item, show_charging)
+        }
+        None => match get_mac_ioreg() {
+            Ok(ioreg) => {
+                let resource = build_local_resource(&ioreg, None);
+                local_status_bar_value(None, &resource, status_bar_item, show_charging)
+            }
+            Err(error) => {
+                log::error!("failed to read power telemetry: {error}");
+                return;
+            }
+        },
+    };
+    PowerUpdatedEvent::new(value)
+        .emit(app)
+        .unwrap_or_else(|error| log::error!("failed to emit power update: {error}"));
+}
+
 pub fn start_sender<R: Runtime>(
     app: &impl Manager<R>,
     mut rx: mpsc::Receiver<SenderMessage>,
 ) -> async_runtime::JoinHandle<()> {
     let app = app.app_handle().clone();
-    let mut smc_conn = SMCConnection::new("AppleSMC").unwrap();
+    let mut smc_conn = match SMCConnection::new("AppleSMC") {
+        Ok(conn) => Some(conn),
+        Err(error) => {
+            log::warn!(
+                "failed to connect to AppleSMC (kern error {error}), falling back to IORegistry telemetry"
+            );
+            None
+        }
+    };
 
     let mut timer = time::interval(Duration::from_millis(
         app.pinia()
@@ -80,23 +175,11 @@ pub fn start_sender<R: Runtime>(
         loop {
             select! {
                 _ = timer.tick() => {
-                    let smc = smc_conn.read_sensor();
-                    PowerUpdatedEvent::new_with(&smc, &status_bar_item, show_charging)
-                        .emit(&app)
-                        .unwrap();
-                    PowerTickEvent {
-                        data: (&get_mac_ioreg().unwrap(), &smc).into(),
-                    }.emit(&app).unwrap();
+                    emit_power_snapshot(&app, smc_conn.as_mut(), &status_bar_item, show_charging);
                 }
                 Some(msg) = rx.recv() => match msg {
                     SenderMessage::ImmediateSend => {
-                        let smc = smc_conn.read_sensor();
-                        PowerUpdatedEvent::new_with(&smc, &status_bar_item, show_charging)
-                            .emit(&app)
-                            .unwrap();
-                        PowerTickEvent {
-                            data:  (&get_mac_ioreg().unwrap(), &smc).into()
-                        }.emit(&app).unwrap();
+                        emit_power_snapshot(&app, smc_conn.as_mut(), &status_bar_item, show_charging);
                     },
                     SenderMessage::ChangeInterval(interval) => {
                         timer = time::interval(if interval < Duration::from_millis(500) {
@@ -108,15 +191,11 @@ pub fn start_sender<R: Runtime>(
                     },
                     SenderMessage::ChangeStatusBarItem(item) => {
                         status_bar_item = item;
-                        PowerUpdatedEvent::new_with(&smc_conn.read_sensor(), &status_bar_item, show_charging)
-                            .emit(&app)
-                            .unwrap();
+                        emit_status_bar_update(&app, smc_conn.as_mut(), &status_bar_item, show_charging);
                     },
                     SenderMessage::StatusBarShowCharging(show) => {
                         show_charging = show;
-                        PowerUpdatedEvent::new_with(&smc_conn.read_sensor(), &status_bar_item, show_charging)
-                            .emit(&app)
-                            .unwrap();
+                        emit_status_bar_update(&app, smc_conn.as_mut(), &status_bar_item, show_charging);
                     }
                 }
             }
@@ -134,7 +213,9 @@ pub fn setup_sender_with_events<R: Runtime>(app: &impl Manager<R>) {
     WindowLoadedEvent::listen(app, move |_| {
         let tx = tx.clone();
         async_runtime::spawn(async move {
-            tx.send(SenderMessage::ImmediateSend).await.unwrap();
+            tx.send(SenderMessage::ImmediateSend)
+                .await
+                .unwrap_or_else(|error| log::error!("power sender is gone: {error}"));
         });
     });
 
@@ -156,8 +237,44 @@ pub fn setup_sender_with_events<R: Runtime>(app: &impl Manager<R>) {
         } {
             let tx = tx.clone();
             async_runtime::spawn(async move {
-                tx.send(msg).await.unwrap();
+                tx.send(msg)
+                    .await
+                    .unwrap_or_else(|error| log::error!("power sender is gone: {error}"));
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tpower::de::PowerTelemetryData;
+
+    #[test]
+    fn ioreg_fallback_marks_resource_local_and_selects_status_bar_power() {
+        let ioreg = IORegistry {
+            is_charging: true,
+            power_telemetry_data: Some(PowerTelemetryData {
+                system_power_in: 45_000,
+                system_load: 18_500,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let resource = build_local_resource(&ioreg, None);
+        assert!(resource.is_local);
+        assert_eq!(
+            local_status_bar_value(None, &resource, &StatusBarItem::System, true),
+            45.0
+        );
+        assert_eq!(
+            local_status_bar_value(None, &resource, &StatusBarItem::System, false),
+            18.5
+        );
+        assert_eq!(
+            local_status_bar_value(None, &resource, &StatusBarItem::Screen, false),
+            0.0
+        );
+    }
 }
