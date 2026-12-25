@@ -167,6 +167,25 @@ fn resolved_capacities(io: &IORegistry) -> ResolvedCapacities {
     }
 }
 
+/// Apple SmartBattery / SMBus unknown-time sentinel (0xFFFF minutes).
+const UNKNOWN_TIME_REMAINING_MINUTES: i32 = u16::MAX as i32;
+
+fn duration_from_minutes_i32(minutes: i32) -> Option<Duration> {
+    if minutes <= 0 || minutes >= UNKNOWN_TIME_REMAINING_MINUTES {
+        return None;
+    }
+    Some(Duration::from_secs(minutes as u64 * 60))
+}
+
+fn duration_from_minutes_f32(minutes: f32) -> Option<Duration> {
+    if !minutes.is_finite() || minutes <= 0.0 || minutes >= UNKNOWN_TIME_REMAINING_MINUTES as f32 {
+        return None;
+    }
+    Duration::try_from_secs_f32(minutes * 60.0)
+        .ok()
+        .filter(|duration| !duration.is_zero())
+}
+
 impl From<&IORegistry> for NormalizedResource {
     fn from(io: &IORegistry) -> Self {
         let capacities = resolved_capacities(io);
@@ -186,7 +205,7 @@ impl From<&IORegistry> for NormalizedResource {
         Self {
             is_local: false,
             is_charging: io.is_charging,
-            time_remain: Duration::from_secs(io.time_remaining as u64 * 60),
+            time_remain: duration_from_minutes_i32(io.time_remaining).unwrap_or(Duration::ZERO),
             last_update: io.update_time,
             adapter_name: io
                 .adapter_details
@@ -226,13 +245,16 @@ impl From<(&IORegistry, &SMCPowerData)> for NormalizedResource {
             is_local: true,
             last_update: io.update_time,
             is_charging: smc.is_charging(),
-            time_remain: Duration::from_secs_f32(
-                60.0 * if smc.is_charging() {
+            time_remain: {
+                let smc_minutes = if smc.is_charging() {
                     smc.time_to_full
                 } else {
                     smc.time_to_empty
-                },
-            ),
+                };
+                duration_from_minutes_f32(smc_minutes)
+                    .or_else(|| duration_from_minutes_i32(io.time_remaining))
+                    .unwrap_or(Duration::ZERO)
+            },
             adapter_name: io
                 .adapter_details
                 .name
@@ -661,6 +683,64 @@ mod tests {
         assert_eq!(
             NormalizedResource::from((&io, &SMCPowerData::default())).absolute_battery_level,
             73.
+        );
+    }
+
+    #[test]
+    fn time_remain_ignores_sentinel_negative_and_non_finite_values() {
+        for invalid in [-15, 0, 65_535, 70_000] {
+            let io = IORegistry {
+                time_remaining: invalid,
+                ..Default::default()
+            };
+            assert_eq!(NormalizedResource::from(&io).time_remain, Duration::ZERO);
+            assert_eq!(
+                NormalizedResource::from((&io, &SMCPowerData::default())).time_remain,
+                Duration::ZERO
+            );
+        }
+
+        for invalid_smc in [
+            -5.0,
+            0.0,
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            65_535.0,
+        ] {
+            let io = IORegistry {
+                is_charging: true,
+                time_remaining: 65_535,
+                ..Default::default()
+            };
+            let smc = SMCPowerData {
+                charging_status: 1.0,
+                time_to_full: invalid_smc,
+                time_to_empty: invalid_smc,
+                ..Default::default()
+            };
+            assert_eq!(
+                NormalizedResource::from((&io, &smc)).time_remain,
+                Duration::ZERO
+            );
+        }
+
+        let valid_io = IORegistry {
+            time_remaining: 42,
+            ..Default::default()
+        };
+        assert_eq!(
+            NormalizedResource::from(&valid_io).time_remain,
+            Duration::from_secs(42 * 60)
+        );
+        let valid_smc = SMCPowerData {
+            time_to_empty: 19.0,
+            time_to_full: 65_535.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            NormalizedResource::from((&valid_io, &valid_smc)).time_remain,
+            Duration::from_secs(19 * 60)
         );
     }
 }
