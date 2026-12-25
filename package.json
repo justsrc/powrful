@@ -7,7 +7,7 @@
   "scripts": {
     "postinstall": "lefthook install",
     "dev": "vite",
-    "build": "vite optimize && typecheck && vite build",
+    "build": "vite optimize && vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run && cargo test --workspace",
