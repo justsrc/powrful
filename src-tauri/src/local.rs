@@ -68,14 +68,10 @@ fn build_local_resource(ioreg: &IORegistry, smc: Option<&SMCPowerData>) -> Norma
 }
 
 fn local_status_bar_value(
-    smc: Option<&SMCPowerData>,
     resource: &NormalizedResource,
     status_bar_item: &StatusBarItem,
     show_charging: bool,
 ) -> f32 {
-    if let Some(smc_data) = smc {
-        return status_bar_text(smc_data, status_bar_item, show_charging);
-    }
     if resource.is_charging && show_charging {
         return resource.system_in;
     }
@@ -96,7 +92,7 @@ fn emit_power_snapshot<R: Runtime>(
     match get_mac_ioreg() {
         Ok(registry) => {
             let data = build_local_resource(&registry, smc.as_ref());
-            let value = local_status_bar_value(smc.as_ref(), &data, status_bar_item, show_charging);
+            let value = local_status_bar_value(&data, status_bar_item, show_charging);
             PowerUpdatedEvent::new(value)
                 .emit(app)
                 .unwrap_or_else(|error| log::error!("failed to emit power update: {error}"));
@@ -121,21 +117,19 @@ fn emit_status_bar_update<R: Runtime>(
     status_bar_item: &StatusBarItem,
     show_charging: bool,
 ) {
-    let value = match smc_conn {
-        Some(conn) => {
-            let smc = conn.read_sensor();
-            status_bar_text(&smc, status_bar_item, show_charging)
+    let smc = smc_conn.map(SMCReadSensor::read_sensor);
+    let value = match get_mac_ioreg() {
+        Ok(ioreg) => {
+            let resource = build_local_resource(&ioreg, smc.as_ref());
+            local_status_bar_value(&resource, status_bar_item, show_charging)
         }
-        None => match get_mac_ioreg() {
-            Ok(ioreg) => {
-                let resource = build_local_resource(&ioreg, None);
-                local_status_bar_value(None, &resource, status_bar_item, show_charging)
-            }
-            Err(error) => {
-                log::error!("failed to read power telemetry: {error}");
+        Err(error) => {
+            log::error!("failed to read power telemetry: {error}");
+            let Some(smc_data) = smc.as_ref() else {
                 return;
-            }
-        },
+            };
+            status_bar_text(smc_data, status_bar_item, show_charging)
+        }
     };
     PowerUpdatedEvent::new(value)
         .emit(app)
@@ -265,16 +259,37 @@ mod tests {
         let resource = build_local_resource(&ioreg, None);
         assert!(resource.is_local);
         assert_eq!(
-            local_status_bar_value(None, &resource, &StatusBarItem::System, true),
+            local_status_bar_value(&resource, &StatusBarItem::System, true),
             45.0
         );
         assert_eq!(
-            local_status_bar_value(None, &resource, &StatusBarItem::System, false),
+            local_status_bar_value(&resource, &StatusBarItem::System, false),
             18.5
         );
         assert_eq!(
-            local_status_bar_value(None, &resource, &StatusBarItem::Screen, false),
+            local_status_bar_value(&resource, &StatusBarItem::Screen, false),
             0.0
+        );
+    }
+
+    #[test]
+    fn smc_status_bar_follows_ioregistry_charging_flag_over_chcc() {
+        let ioreg = IORegistry {
+            is_charging: false,
+            external_connected: Some(true),
+            ..Default::default()
+        };
+        let smc = SMCPowerData {
+            charging_status: 1.0,
+            delivery_rate: 45.0,
+            system_total: 18.5,
+            ..Default::default()
+        };
+        let resource = build_local_resource(&ioreg, Some(&smc));
+        assert!(!resource.is_charging);
+        assert_eq!(
+            local_status_bar_value(&resource, &StatusBarItem::System, true),
+            18.5
         );
     }
 }
