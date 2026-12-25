@@ -115,12 +115,20 @@ pub fn start_device_sender(handle: AppHandle) -> async_runtime::JoinHandle<()> {
                                 log::error!("failed to prepare device {}: {error}", device.udid);
                                 continue;
                             }
-                            let conn = device.start_service("com.apple.mobile.diagnostics_relay");
+                            let conn =
+                                match device.start_service("com.apple.mobile.diagnostics_relay") {
+                                    Ok(conn) => conn,
+                                    Err(error) => {
+                                        log::error!(
+                                            "failed to start diagnostics service for {}: {error}",
+                                            device.udid
+                                        );
+                                        continue;
+                                    }
+                                };
 
                             DeviceEvent {
                                 udid: device.udid.clone(),
-                                // must call `device.name()` after `device.prepare_device()`
-                                // or name will be empty causing panic
                                 name: device.name(),
                                 interface: device.interface_type,
                                 action,
@@ -160,19 +168,24 @@ pub fn setup_device_listener(app: AppHandle) {
         let app_state = app.state::<DeviceState>();
 
         use scopefn::Run;
-        app_state
-            .write()
-            .unwrap()
-            .entry(event.udid.clone())
-            .or_insert_with(|| (event.name, HashSet::new()))
-            .run(|e| match event.action {
-                Action::Attached => {
-                    e.1.insert(event.interface);
-                }
-                Action::Detached => {
-                    e.1.remove(&event.interface);
-                }
-                _ => (),
-            });
+        match app_state.write() {
+            Ok(mut state) => {
+                state
+                    .entry(event.udid.clone())
+                    .or_insert_with(|| (event.name, HashSet::new()))
+                    .run(|e| match event.action {
+                        Action::Attached => {
+                            e.1.insert(event.interface);
+                        }
+                        Action::Detached => {
+                            e.1.remove(&event.interface);
+                        }
+                        _ => (),
+                    });
+            }
+            Err(_) => {
+                log::error!("device state lock poisoned");
+            }
+        };
     });
 }
