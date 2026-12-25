@@ -61,10 +61,13 @@ with_repr! {
     pub struct PowerTelemetryData {
         pub adapter_efficiency_loss: i32,
         pub battery_power: i64,
+        #[serde(default)]
         pub system_current_in: i32,
+        #[serde(default)]
         pub system_energy_consumed: i64,
         pub system_load: i64,
         pub system_power_in: i32,
+        #[serde(default)]
         pub system_voltage_in: i32,
     }
 
@@ -72,6 +75,8 @@ with_repr! {
     #[repr, serde(rename_all(deserialize = "PascalCase", serialize = "camelCase"))]
     #[derive(Debug, Clone, Default, Deserialize, Serialize)]
     pub struct BatteryData {
+        pub apple_raw_current_capacity: Option<i32>,
+        pub apple_raw_max_capacity: Option<i32>,
         pub full_charge_capacity: Option<i32>,
         pub design_capacity: Option<i32>,
         pub remaining_capacity: Option<i32>,
@@ -116,6 +121,8 @@ impl From<repr::IORegistry> for IORegistry {
                 description: value.adapter_details.description,
             },
             battery_data: value.battery_data.map(|data| BatteryData {
+                apple_raw_current_capacity: data.apple_raw_current_capacity,
+                apple_raw_max_capacity: data.apple_raw_max_capacity,
                 full_charge_capacity: data.full_charge_capacity,
                 design_capacity: data.design_capacity,
                 remaining_capacity: data.remaining_capacity,

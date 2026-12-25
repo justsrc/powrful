@@ -1,8 +1,8 @@
 use std::{
     collections::VecDeque,
     ffi::CString,
-    mem,
     ops::{Deref, Div},
+    ptr::null_mut,
     time::Duration,
 };
 
@@ -13,7 +13,7 @@ use core_foundation::{
 };
 use derive_more::Add;
 use io_kit_sys::{
-    ret::kIOReturnSuccess, IOMasterPort, IORegistryEntryCreateCFProperties,
+    ret::kIOReturnSuccess, IOMasterPort, IOObjectRelease, IORegistryEntryCreateCFProperties,
     IOServiceGetMatchingService, IOServiceMatching,
 };
 use ratatui::widgets::SparklineBar;
@@ -129,14 +129,23 @@ struct ResolvedCapacities {
 fn resolved_capacities(io: &IORegistry) -> ResolvedCapacities {
     let battery = io.battery_data.as_ref();
     let current = battery
-        .and_then(|data| data.remaining_capacity)
-        .filter(|&capacity| capacity >= 0)
+        .and_then(|data| {
+            data.remaining_capacity
+                .filter(|&capacity| capacity >= 0)
+                .or_else(|| {
+                    data.apple_raw_current_capacity
+                        .filter(|&capacity| capacity >= 0)
+                })
+        })
         .or(io
             .apple_raw_current_capacity
             .filter(|&capacity| capacity >= 0));
     let max = battery
-        .and_then(|data| data.full_charge_capacity)
-        .filter(|&capacity| capacity > 0)
+        .and_then(|data| {
+            data.full_charge_capacity
+                .filter(|&capacity| capacity > 0)
+                .or_else(|| data.apple_raw_max_capacity.filter(|&capacity| capacity > 0))
+        })
         .or_else(|| Some(io.apple_raw_max_capacity).filter(|&capacity| capacity > 0))
         .unwrap_or(0);
     let design = battery
@@ -266,13 +275,18 @@ pub fn get_mac_ioreg_dict() -> anyhow::Result<CFDictionary> {
     let name = CString::new("AppleSmartBattery").unwrap();
     let matching_dict = unsafe { IOServiceMatching(name.as_ptr()) };
 
-    let result = unsafe { IOServiceGetMatchingService(master_port, matching_dict) };
+    let service = unsafe { IOServiceGetMatchingService(master_port, matching_dict) };
+    if service == 0 {
+        bail!("AppleSmartBattery service not found");
+    }
 
-    let mut properties: CFMutableDictionaryRef = unsafe { mem::zeroed() };
-    if unsafe { IORegistryEntryCreateCFProperties(result, &mut properties, kCFAllocatorDefault, 0) }
-        != kIOReturnSuccess
-    {
-        bail!("could not get properties");
+    let mut properties: CFMutableDictionaryRef = null_mut();
+    let status = unsafe {
+        IORegistryEntryCreateCFProperties(service, &mut properties, kCFAllocatorDefault, 0)
+    };
+    unsafe { IOObjectRelease(service) };
+    if status != kIOReturnSuccess || properties.is_null() {
+        bail!("could not get AppleSmartBattery properties (status={status})");
     }
 
     unsafe { Ok(CFDictionary::wrap_under_create_rule(properties)) }
@@ -608,8 +622,7 @@ mod tests {
                 apple_raw_max_capacity: max,
                 battery_data: Some(BatteryData {
                     remaining_capacity: current,
-                    full_charge_capacity: None,
-                    design_capacity: None,
+                    ..Default::default()
                 }),
                 ..Default::default()
             };
@@ -622,6 +635,20 @@ mod tests {
                 expected
             );
         }
+    }
+
+    #[test]
+    fn nested_apple_raw_capacities_act_as_battery_data_fallback() {
+        assert_capacity_normalizations(
+            "<key>AppleRawCurrentCapacity</key><integer>4000</integer>
+            <key>AppleRawMaxCapacity</key><integer>5000</integer>
+            <key>BatteryData</key><dict>
+                <key>AppleRawCurrentCapacity</key><integer>3233</integer>
+                <key>AppleRawMaxCapacity</key><integer>8194</integer>
+            </dict>",
+            Some((None, None, None)),
+            (Some(3233), 8194, 0, 3233. / 8194. * 100.),
+        );
     }
 
     #[test]
