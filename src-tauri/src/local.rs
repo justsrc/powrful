@@ -27,12 +27,12 @@ pub fn status_bar_text(
     show_charging: bool,
 ) -> f32 {
     if smc.is_charging() && show_charging {
-        return smc.delivery_rate;
+        return smc.delivery_rate.unwrap_or_default();
     }
     match status_bar_item {
-        StatusBarItem::System => smc.system_total,
-        StatusBarItem::Screen => smc.brightness,
-        StatusBarItem::Heatpipe => smc.heatpipe,
+        StatusBarItem::System => smc.system_total.unwrap_or_default(),
+        StatusBarItem::Screen => smc.brightness.unwrap_or_default(),
+        StatusBarItem::Heatpipe => smc.heatpipe.unwrap_or_default(),
     }
 }
 
@@ -280,9 +280,9 @@ mod tests {
             ..Default::default()
         };
         let smc = SMCPowerData {
-            charging_status: 1.0,
-            delivery_rate: 45.0,
-            system_total: 18.5,
+            charging_status: Some(1.0),
+            delivery_rate: Some(45.0),
+            system_total: Some(18.5),
             ..Default::default()
         };
         let resource = build_local_resource(&ioreg, Some(&smc));
