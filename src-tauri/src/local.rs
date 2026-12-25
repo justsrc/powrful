@@ -168,7 +168,7 @@ pub fn start_sender<R: Runtime>(
         .unwrap_or(StatusBarItem::System);
     let mut show_charging = app
         .pinia()
-        .try_get::<bool>("preference", "showCharging")
+        .try_get::<bool>("preference", "statusBarShowCharging")
         .unwrap_or(true);
 
     async_runtime::spawn(async move {
