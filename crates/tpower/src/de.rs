@@ -98,6 +98,7 @@ with_repr! {
         pub current_capacity: i32,
         pub cycle_count: i32,
         pub design_capacity: i32,
+        pub external_connected: Option<bool>,
         pub fully_charged: bool,
         pub instant_amperage: i32,
         pub is_charging: bool,
@@ -145,6 +146,7 @@ impl From<repr::IORegistry> for IORegistry {
             current_capacity: value.current_capacity,
             cycle_count: value.cycle_count,
             design_capacity: value.design_capacity,
+            external_connected: value.external_connected,
             fully_charged: value.fully_charged,
             instant_amperage: value.instant_amperage,
             is_charging: value.is_charging,
@@ -230,6 +232,7 @@ mod tests {
     fn ioregistry_rejects_malformed_types() {
         for entries in [
             "<key>Voltage</key><string>12000</string>",
+            "<key>ExternalConnected</key><integer>1</integer>",
             "<key>IsCharging</key><integer>1</integer>",
             "<key>UpdateTime</key><string>123</string>",
             "<key>AppleRawBatteryVoltage</key><string>12000</string>",
@@ -302,6 +305,7 @@ mod tests {
             <key>CurrentCapacity</key><integer>87</integer>
             <key>CycleCount</key><integer>208</integer>
             <key>DesignCapacity</key><integer>6009</integer>
+            <key>ExternalConnected</key><true/>
             <key>FullyCharged</key><true/>
             <key>InstantAmperage</key><integer>-1310</integer>
             <key>IsCharging</key><true/>
@@ -322,6 +326,7 @@ mod tests {
         assert_eq!(converted.current_capacity, 87);
         assert_eq!(converted.cycle_count, 208);
         assert_eq!(converted.design_capacity, 6009);
+        assert_eq!(converted.external_connected, Some(true));
         assert!(converted.fully_charged);
         assert_eq!(converted.instant_amperage, -1310);
         assert!(converted.is_charging);

@@ -35,6 +35,21 @@ fn legacy_m4_and_m5_and_nested_m2_and_m5_capacities() {
 }
 
 #[test]
+fn adapter_and_battery_connection_states_match_real_fixtures() {
+    let m5_ac_idle = parse(include_bytes!(
+        "fixtures/MacBook_Pro_M5_macOS_26_appleAdapter.plist"
+    ));
+    assert!(!m5_ac_idle.is_charging);
+    assert!(m5_ac_idle.external_connected);
+    assert_eq!(m5_ac_idle.adapter_name.as_deref(), Some("Power Adapter"));
+
+    let m5_battery = parse(include_bytes!("fixtures/MacBook_Pro_M5_Pro_macOS_27.plist"));
+    assert!(!m5_battery.is_charging);
+    assert!(!m5_battery.external_connected);
+    assert_eq!(m5_battery.adapter_name, None);
+}
+
+#[test]
 fn missing_raw_capacity_keeps_reported_percentage() {
     let r = parse(
         br#"<plist version="1.0"><dict><key>CurrentCapacity</key><integer>73</integer></dict></plist>"#,
