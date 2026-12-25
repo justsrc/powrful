@@ -137,13 +137,15 @@ fn resolved_capacities(io: &IORegistry) -> ResolvedCapacities {
     let max = battery
         .and_then(|data| data.full_charge_capacity)
         .filter(|&capacity| capacity > 0)
-        .unwrap_or(io.apple_raw_max_capacity);
+        .or_else(|| Some(io.apple_raw_max_capacity).filter(|&capacity| capacity > 0))
+        .unwrap_or(0);
     let design = battery
         .and_then(|data| data.design_capacity)
         .filter(|&capacity| capacity > 0)
-        .unwrap_or(io.design_capacity);
+        .or_else(|| Some(io.design_capacity).filter(|&capacity| capacity > 0))
+        .unwrap_or(0);
     let percentage = match current {
-        Some(current) if max > current => current as f32 / max as f32 * 100.,
+        Some(current) if max > 0 && max >= current => current as f32 / max as f32 * 100.,
         _ => io.current_capacity as f32,
     }
     .clamp(0., 100.);
@@ -474,18 +476,20 @@ mod tests {
     }
 
     #[test]
-    fn nonpositive_resolved_maximum_uses_reported_percentage() {
-        for max in [0, -5000] {
+    fn nonpositive_resolved_capacities_become_unavailable() {
+        for value in [0, -5000] {
             assert_capacity_normalizations(
                 &format!(
-                    "<key>AppleRawMaxCapacity</key><integer>{max}</integer>
+                    "<key>AppleRawMaxCapacity</key><integer>{value}</integer>
+                    <key>DesignCapacity</key><integer>{value}</integer>
                     <key>BatteryData</key><dict>
                         <key>FullChargeCapacity</key><integer>-8322</integer>
+                        <key>DesignCapacity</key><integer>-8694</integer>
                         <key>RemainingCapacity</key><integer>7623</integer>
                     </dict>"
                 ),
-                Some((Some(-8322), None, Some(7623))),
-                (Some(7623), max, 0, 73.),
+                Some((Some(-8322), Some(-8694), Some(7623))),
+                (Some(7623), 0, 0, 73.),
             );
         }
     }
@@ -511,7 +515,9 @@ mod tests {
         for (current, max, expected) in [
             (Some(7623), 5000, 73.),
             (Some(4000), 5000, 80.),
-            (Some(5000), 5000, 73.),
+            (Some(5000), 5000, 100.),
+            (Some(0), 0, 73.),
+            (Some(5000), -5000, 73.),
             (Some(7623), 8322, 7623. / 8322. * 100.),
         ] {
             let io = IORegistry {
