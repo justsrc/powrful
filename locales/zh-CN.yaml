@@ -32,6 +32,7 @@ flow:
   system_in: 系统总输入
   battery_in: 电池充电功率
   battery_out: 电池放电功率
+  battery_idle: 电池待机
   power_loss: 损耗
   adapter_power: 适配器功率
 settings:

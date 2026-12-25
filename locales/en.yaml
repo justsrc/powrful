@@ -34,6 +34,7 @@ flow:
   system_in: System In
   battery_in: Battery In
   battery_out: Battery Out
+  battery_idle: Battery Idle
   power_loss: Power Loss
   adapter_power: Adapter Power
 

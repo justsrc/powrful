@@ -39,6 +39,15 @@ const FlowItem: Component = ({ tooltip, icon, color }: FlowItemProps, { slots })
   )
 }
 const power = usePower()
+
+const efficiencyLossMw = computed(() => {
+  const loss = power.value.efficiencyLoss
+  return Number.isFinite(loss) && loss > 0 ? Math.round(loss * 1000) : 0
+})
+
+const isBatteryIdle = computed(() =>
+  power.value.isExternalPower && !power.value.isCharging && power.value.batteryPower >= 0,
+)
 </script>
 
 <template>
@@ -59,12 +68,12 @@ const power = usePower()
           :icon="CloudLightningIcon"
           color="text-yellow-500"
         >
-          {{ formatter.format(power.systemIn + power.efficiencyLoss / 1000) }}
+          {{ formatter.format(power.adapterPower) }}
         </FlowItem>
 
         <CommonTooltip
           v-if="power.isExternalPower"
-          :content="`${$t('flow.power_loss')}: ${power.efficiencyLoss}mw`"
+          :content="`${$t('flow.power_loss')}: ${efficiencyLossMw}mw`"
           as-child
         >
           <Shimmer
@@ -99,7 +108,12 @@ const power = usePower()
           </FlowItem>
         </div>
 
+        <div
+          v-if="isBatteryIdle"
+          class="rounded-full mx-2 w-full h-1 bg-muted-foreground/30"
+        />
         <Shimmer
+          v-else
           :delay="2000"
           :repeat-delay="1500"
           class="rounded-full mx-2 w-full
@@ -111,7 +125,11 @@ const power = usePower()
           <div class="h-1 cursor-pointer" />
         </Shimmer>
 
-        <FlowItem :tooltip="power.isCharging ? $t('flow.battery_in') : $t('flow.battery_out')" :icon="Battery" color="text-blue-500">
+        <FlowItem
+          :tooltip="power.isCharging ? $t('flow.battery_in') : isBatteryIdle ? $t('flow.battery_idle') : $t('flow.battery_out')"
+          :icon="Battery"
+          color="text-blue-500"
+        >
           {{ formatter.format(power.batteryPower) }}
         </FlowItem>
       </div>
