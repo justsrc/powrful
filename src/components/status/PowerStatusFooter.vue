@@ -31,8 +31,8 @@ const { t } = useI18n()
         class="text-sm font-medium truncate"
         :class="power.isCharging ? 'text-blue-500' : 'text-muted-foreground'"
       >
-        <span v-if="power.isCharging && power.batteryLevel === 100">{{ $t('status.fully_charged') }}</span>
-        <template v-else>
+        <span v-if="power.isExternalPower && power.batteryLevel === 100">{{ $t('status.fully_charged') }}</span>
+        <template v-else-if="Number.isFinite(power.timeRemain?.secs) && power.timeRemain.secs > 0">
           <span class="font-semibold mr-1">{{ formatChargingDuration(power.timeRemain.secs, t) }}</span>
           <span>{{ power.isCharging ? $t('status.to_full') : $t('status.to_empty') }}</span>
         </template>

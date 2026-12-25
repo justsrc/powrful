@@ -4,8 +4,10 @@ import { type FormatDistanceToken, formatDistanceToNow, type Locale } from 'date
 import { enUS, zhCN } from 'date-fns/locale'
 
 export function formatChargingDuration(seconds: number, t: ReturnType<typeof useI18n>['t']) {
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
+  const safeSeconds = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0
+  const totalMinutes = Math.floor(safeSeconds / 60)
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
   return hours > 0 ? `${hours}${t('time.hour', hours)} ${minutes}${t('time.minute', minutes)}` : `${minutes}${t('time.minute', minutes)}`
 }
 

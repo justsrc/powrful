@@ -41,6 +41,8 @@ pub struct NormalizedResource {
     pub max_capacity: i32,
     #[serde(default)]
     pub design_capacity: i32,
+    #[serde(default)]
+    pub external_connected: bool,
     #[serde(flatten)]
     pub data: NormalizedData,
 }
@@ -167,103 +169,160 @@ fn resolved_capacities(io: &IORegistry) -> ResolvedCapacities {
     }
 }
 
-impl From<&IORegistry> for NormalizedResource {
-    fn from(io: &IORegistry) -> Self {
-        let capacities = resolved_capacities(io);
-        let (system_in, system_load, battery_power, adapter_power, efficiency_loss) =
-            if let Some(d) = io.ptd() {
+/// Apple SmartBattery / SMBus unknown-time sentinel (0xFFFF minutes).
+const UNKNOWN_TIME_REMAINING_MINUTES: i32 = u16::MAX as i32;
+
+fn duration_from_minutes_i32(minutes: i32) -> Option<Duration> {
+    if minutes <= 0 || minutes >= UNKNOWN_TIME_REMAINING_MINUTES {
+        return None;
+    }
+    Some(Duration::from_secs(minutes as u64 * 60))
+}
+
+fn duration_from_minutes_f32(minutes: f32) -> Option<Duration> {
+    if !minutes.is_finite() || minutes <= 0.0 || minutes >= UNKNOWN_TIME_REMAINING_MINUTES as f32 {
+        return None;
+    }
+    Duration::try_from_secs_f32(minutes * 60.0)
+        .ok()
+        .filter(|duration| !duration.is_zero())
+}
+
+fn non_empty_trimmed(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
+fn is_external_connected(io: &IORegistry, smc: Option<&SMCPowerData>) -> bool {
+    if io.is_charging {
+        return true;
+    }
+    match io.external_connected {
+        Some(connected) => connected,
+        None => {
+            io.adapter_details.watts.is_some_and(|watts| watts > 0)
+                || io.ptd().is_some_and(|data| data.system_power_in > 0)
+                || smc.is_some_and(|data| data.is_charging() || data.delivery_rate > 0.1)
+        }
+    }
+}
+
+fn resolved_adapter_name(io: &IORegistry, external_connected: bool) -> Option<String> {
+    non_empty_trimmed(io.adapter_details.name.as_deref())
+        .or_else(|| non_empty_trimmed(io.adapter_details.description.as_deref()))
+        .or_else(|| {
+            io.adapter_details
+                .watts
+                .filter(|&watts| watts > 0)
+                .map(|watts| format!("{watts}W Adapter"))
+        })
+        .or_else(|| external_connected.then(|| "Power Adapter".to_owned()))
+}
+
+fn normalized_from_sources(io: &IORegistry, smc: Option<&SMCPowerData>) -> NormalizedResource {
+    let capacities = resolved_capacities(io);
+    let external_connected = is_external_connected(io, smc);
+    let efficiency_loss = io
+        .ptd()
+        .map_or(0.0, |d| d.adapter_efficiency_loss as f32 / 1000.);
+
+    let (
+        is_local,
+        time_remain,
+        system_in,
+        system_load,
+        battery_power,
+        adapter_power,
+        brightness_power,
+        heatpipe_power,
+        temperature,
+    ) = match smc {
+        Some(smc) => {
+            let smc_minutes = if io.is_charging {
+                smc.time_to_full
+            } else {
+                smc.time_to_empty
+            };
+            let time_remain = duration_from_minutes_f32(smc_minutes)
+                .or_else(|| duration_from_minutes_i32(io.time_remaining))
+                .unwrap_or(Duration::ZERO);
+            (
+                true,
+                time_remain,
+                smc.delivery_rate,
+                smc.system_total,
+                smc.battery_rate.max(smc.delivery_rate - smc.system_total),
+                smc.delivery_rate + efficiency_loss,
+                smc.brightness,
+                smc.heatpipe,
+                smc.temperature,
+            )
+        }
+        None => {
+            let (system_in, system_load, battery_power, adapter_power) = if let Some(d) = io.ptd() {
                 (
                     d.system_power_in as f32 / 1000.,
                     d.system_load as f32 / 1000.,
                     d.battery_power as f32 / 1000.,
                     (d.system_power_in + d.adapter_efficiency_loss) as f32 / 1000.,
-                    d.adapter_efficiency_loss as f32 / 1000.,
                 )
             } else {
                 Default::default()
             };
-
-        Self {
-            is_local: false,
-            is_charging: io.is_charging,
-            time_remain: Duration::from_secs(io.time_remaining as u64 * 60),
-            last_update: io.update_time,
-            adapter_name: io
-                .adapter_details
-                .name
-                .clone()
-                .or_else(|| io.adapter_details.description.clone()),
-            cycle_count: io.cycle_count,
-            max_capacity: capacities.max,
-            design_capacity: capacities.design,
-            current_capacity: capacities.current,
-            data: NormalizedData {
+            (
+                false,
+                duration_from_minutes_i32(io.time_remaining).unwrap_or(Duration::ZERO),
                 system_in,
                 system_load,
                 battery_power,
                 adapter_power,
-                efficiency_loss,
-                brightness_power: 0.,
-                heatpipe_power: 0.,
-                battery_level: io.current_capacity,
-                absolute_battery_level: capacities.percentage,
-                temperature: io.temperature as f32 / 100.,
-
-                adapter_watts: io.adapter_details.watts.unwrap_or_default() as f32,
-                adapter_voltage: io.adapter_details.adapter_voltage.unwrap_or_default() as f32
-                    / 1000.,
-                adapter_amperage: io.adapter_details.current.unwrap_or_default() as f32 / 1000.,
-            },
+                0.,
+                0.,
+                io.temperature as f32 / 100.,
+            )
         }
+    };
+
+    NormalizedResource {
+        is_local,
+        is_charging: io.is_charging,
+        external_connected,
+        time_remain,
+        last_update: io.update_time,
+        adapter_name: resolved_adapter_name(io, external_connected),
+        cycle_count: io.cycle_count,
+        max_capacity: capacities.max,
+        design_capacity: capacities.design,
+        current_capacity: capacities.current,
+        data: NormalizedData {
+            system_in,
+            system_load,
+            battery_power,
+            adapter_power,
+            efficiency_loss,
+            brightness_power,
+            heatpipe_power,
+            battery_level: io.current_capacity,
+            absolute_battery_level: capacities.percentage,
+            temperature,
+            adapter_watts: io.adapter_details.watts.unwrap_or_default() as f32,
+            adapter_voltage: io.adapter_details.adapter_voltage.unwrap_or_default() as f32 / 1000.,
+            adapter_amperage: io.adapter_details.current.unwrap_or_default() as f32 / 1000.,
+        },
+    }
+}
+
+impl From<&IORegistry> for NormalizedResource {
+    fn from(io: &IORegistry) -> Self {
+        normalized_from_sources(io, None)
     }
 }
 
 impl From<(&IORegistry, &SMCPowerData)> for NormalizedResource {
     fn from((io, smc): (&IORegistry, &SMCPowerData)) -> Self {
-        let capacities = resolved_capacities(io);
-
-        Self {
-            is_local: true,
-            last_update: io.update_time,
-            is_charging: smc.is_charging(),
-            time_remain: Duration::from_secs_f32(
-                60.0 * if smc.is_charging() {
-                    smc.time_to_full
-                } else {
-                    smc.time_to_empty
-                },
-            ),
-            adapter_name: io
-                .adapter_details
-                .name
-                .clone()
-                .or_else(|| io.adapter_details.description.clone()),
-            cycle_count: io.cycle_count,
-            max_capacity: capacities.max,
-            design_capacity: capacities.design,
-            current_capacity: capacities.current,
-            data: NormalizedData {
-                system_in: smc.delivery_rate,
-                system_load: smc.system_total,
-                battery_power: smc.battery_rate.max(smc.delivery_rate - smc.system_total),
-                efficiency_loss: io
-                    .ptd()
-                    .map_or(0.0, |d| d.adapter_efficiency_loss as f32 / 1000.),
-                brightness_power: smc.brightness,
-                heatpipe_power: smc.heatpipe,
-                battery_level: io.current_capacity,
-                absolute_battery_level: capacities.percentage,
-                temperature: smc.temperature,
-                adapter_power: smc.delivery_rate
-                    + io.ptd()
-                        .map_or(0.0, |d| d.adapter_efficiency_loss as f32 / 1000.),
-
-                adapter_watts: io.adapter_details.watts.unwrap_or_default() as f32,
-                adapter_voltage: io.adapter_details.adapter_voltage.unwrap_or_default() as f32
-                    / 1000.,
-                adapter_amperage: io.adapter_details.current.unwrap_or_default() as f32 / 1000.,
-            },
-        }
+        normalized_from_sources(io, Some(smc))
     }
 }
 
@@ -661,6 +720,142 @@ mod tests {
         assert_eq!(
             NormalizedResource::from((&io, &SMCPowerData::default())).absolute_battery_level,
             73.
+        );
+    }
+
+    #[test]
+    fn time_remain_ignores_sentinel_negative_and_non_finite_values() {
+        for invalid in [-15, 0, 65_535, 70_000] {
+            let io = IORegistry {
+                time_remaining: invalid,
+                ..Default::default()
+            };
+            assert_eq!(NormalizedResource::from(&io).time_remain, Duration::ZERO);
+            assert_eq!(
+                NormalizedResource::from((&io, &SMCPowerData::default())).time_remain,
+                Duration::ZERO
+            );
+        }
+
+        for invalid_smc in [
+            -5.0,
+            0.0,
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            65_535.0,
+        ] {
+            let io = IORegistry {
+                is_charging: true,
+                time_remaining: 65_535,
+                ..Default::default()
+            };
+            let smc = SMCPowerData {
+                time_to_full: invalid_smc,
+                time_to_empty: invalid_smc,
+                ..Default::default()
+            };
+            assert_eq!(
+                NormalizedResource::from((&io, &smc)).time_remain,
+                Duration::ZERO
+            );
+        }
+
+        let valid_io = IORegistry {
+            time_remaining: 42,
+            ..Default::default()
+        };
+        assert_eq!(
+            NormalizedResource::from(&valid_io).time_remain,
+            Duration::from_secs(42 * 60)
+        );
+        let valid_smc = SMCPowerData {
+            time_to_empty: 19.0,
+            time_to_full: 65_535.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            NormalizedResource::from((&valid_io, &valid_smc)).time_remain,
+            Duration::from_secs(19 * 60)
+        );
+    }
+
+    #[test]
+    fn charging_flag_follows_ioregistry_while_external_connected_tracks_adapter() {
+        let io = IORegistry {
+            is_charging: false,
+            external_connected: Some(true),
+            time_remaining: 65_535,
+            ..Default::default()
+        };
+        let smc = SMCPowerData {
+            charging_status: 1.0,
+            delivery_rate: 18.5,
+            system_total: 18.5,
+            time_to_full: 65_535.0,
+            time_to_empty: 65_535.0,
+            ..Default::default()
+        };
+        let normalized = NormalizedResource::from((&io, &smc));
+        assert!(!normalized.is_charging);
+        assert!(normalized.external_connected);
+        assert_eq!(normalized.time_remain, Duration::ZERO);
+        assert_eq!(normalized.adapter_name.as_deref(), Some("Power Adapter"));
+
+        let disconnected = IORegistry {
+            is_charging: false,
+            external_connected: Some(false),
+            ..Default::default()
+        };
+        let on_battery = NormalizedResource::from((&disconnected, &SMCPowerData::default()));
+        assert!(!on_battery.is_charging);
+        assert!(!on_battery.external_connected);
+        assert_eq!(on_battery.adapter_name, None);
+    }
+
+    #[test]
+    fn adapter_name_falls_back_from_empty_strings_to_watts_or_generic_label() {
+        use crate::de::AdapterDetails;
+
+        let named = IORegistry {
+            external_connected: Some(true),
+            adapter_details: AdapterDetails {
+                name: Some("  96W USB-C Power Adapter ".to_owned()),
+                description: Some("pd charger".to_owned()),
+                watts: Some(96),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert_eq!(
+            NormalizedResource::from(&named).adapter_name.as_deref(),
+            Some("96W USB-C Power Adapter")
+        );
+
+        let blank_with_watts = IORegistry {
+            external_connected: Some(true),
+            adapter_details: AdapterDetails {
+                name: Some("   ".to_owned()),
+                description: Some(String::new()),
+                watts: Some(100),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert_eq!(
+            NormalizedResource::from(&blank_with_watts)
+                .adapter_name
+                .as_deref(),
+            Some("100W Adapter")
+        );
+
+        let generic = IORegistry {
+            is_charging: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            NormalizedResource::from(&generic).adapter_name.as_deref(),
+            Some("Power Adapter")
         );
     }
 }

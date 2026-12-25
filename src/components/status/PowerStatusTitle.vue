@@ -6,15 +6,26 @@ const power = usePower()
 const rawData = usePowerRaw()
 
 const showRemainDuration = ref(true)
+const hasTimeRemain = computed(() => {
+  const secs = power.value.timeRemain?.secs
+  return Number.isFinite(secs) && secs > 0
+})
+const showAdapterBadge = computed(() =>
+  power.value.isExternalPower && power.value.adapterWatts > 0,
+)
 const buttonText = computed(() => {
+  const secs = power.value.timeRemain?.secs
+  if (!Number.isFinite(secs) || secs <= 0)
+    return '—'
+
   if (showRemainDuration.value) {
-    const minutes = power.value.timeRemain.secs / 60
+    const minutes = Math.floor(secs / 60)
     const hours = Math.floor(minutes / 60)
 
     return `${hours}h ${minutes % 60}m`
   }
   return format(
-    addSeconds(new Date(), power.value.timeRemain.secs),
+    addSeconds(new Date(), secs),
     'HH:mm',
   )
 })
@@ -35,7 +46,7 @@ const buttonText = computed(() => {
 
   <Skeleton v-if="power.isLoading" class="w-24 h-6" />
   <div
-    v-else-if="power.isCharging"
+    v-else-if="showAdapterBadge"
     class="rounded-md
     bg-gradient-to-r from-blue-500 to-blue-600
     px-2 py-1 text-xs truncate font-mono"
@@ -45,7 +56,7 @@ const buttonText = computed(() => {
       power.adapterAmperage }}A)</span>
   </div>
   <div
-    v-else
+    v-else-if="!power.isExternalPower && hasTimeRemain"
     class="rounded-md dark:bg-blue-600 bg-blue-600 px-2 py-1 text-xs truncate font-mono w-20 text-background flex items-center justify-center
             cursor-pointer hover:bg-blue-600 transition-colors
             "
@@ -56,5 +67,11 @@ const buttonText = computed(() => {
       class="size-3 text-background/80 transition-transform duration-300"
       :class="{ 'rotate-180': showRemainDuration }"
     />
+  </div>
+  <div
+    v-else-if="!power.isExternalPower"
+    class="rounded-md dark:bg-blue-600 bg-blue-600 px-2 py-1 text-xs truncate font-mono w-20 text-background flex items-center justify-center"
+  >
+    <span class="font-bold">{{ buttonText }}</span>
   </div>
 </template>

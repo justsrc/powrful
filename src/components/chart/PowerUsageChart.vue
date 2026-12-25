@@ -10,7 +10,7 @@ const categories = computed(() => {
   if (!power.value.isRemote) {
     base.push('Screen Power', 'Heatpipe Power')
   }
-  if (power.value.isCharging) {
+  if (power.value.isExternalPower) {
     base.push('System In')
   }
   return base
@@ -33,7 +33,7 @@ const localedCategories = computed(() => categories.value.map(item => localeMap.
 
 // needs to force update chart when categories change, a bug of chart
 const loading = ref(false)
-watch([localeMap, () => power.value.isCharging], async () => {
+watch([localeMap, () => power.value.isExternalPower], async () => {
   loading.value = true
   await nextTick()
   loading.value = false

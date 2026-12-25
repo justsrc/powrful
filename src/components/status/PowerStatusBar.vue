@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { UnwrapRef } from 'vue'
+import { buildPowerBarLayout } from '@/lib/powerBar'
 import { useI18n } from 'vue-i18n'
 
 const power = usePower()
@@ -35,44 +36,28 @@ interface BarData {
 
 const data = ref<BarData>()
 const handle = watchEffect(() => {
-  const parts: Record<string, number> = {
-    systemTotal: power.value.systemLoad,
-  }
+  const { parts, offsets, sum } = buildPowerBarLayout({
+    systemLoad: power.value.systemLoad,
+    systemIn: power.value.systemIn,
+    efficiencyLoss: power.value.efficiencyLoss,
+    brightnessPower: power.value.brightnessPower,
+    heatpipePower: power.value.heatpipePower,
+    isCharging: power.value.isCharging,
+    isExternalPower: power.value.isExternalPower,
+    isRemote: power.value.isRemote,
+  })
 
-  if (power.value.isCharging) {
-    parts.batteryIn = power.value.systemIn - parts.systemTotal
-    parts.powerLoss = power.value.efficiencyLoss
-  }
-
-  if (!power.value.isRemote) {
-    parts.screen = power.value.brightnessPower
-    parts.heatpipe = power.value.heatpipePower
-    parts.systemOther = parts.systemTotal - parts.screen - parts.heatpipe
-    delete parts.systemTotal
-  }
-
-  let current = 0
-  const sorted = Object.entries(parts)
-    .sort((a, b) => b[1] - a[1])
-    .map(([key, value]) => {
-      const ret = [key, current] as const
-      current += value
-      return ret
-    })
-
-  const sum = power.value.isCharging
-    ? power.value.systemIn + power.value.efficiencyLoss
-    : power.value.systemLoad
   data.value = {
     parts: Object.entries(parts)
-      .map(([key, value]) =>
-        [key, {
+      .map(([key, value]) => {
+        const { left, rank } = offsets[key]
+        return [key, {
           value,
-          left: sorted[sorted.findIndex(([k]) => k === key)][1] / sum,
-          color: colors[sorted.findIndex(([k]) => k === key)],
+          left: left / sum,
+          color: colors[rank],
           locale: localeMap.value[key as keyof UnwrapRef<typeof localeMap>],
-        }],
-      ),
+        }]
+      }),
     sum,
   }
 })
@@ -86,7 +71,8 @@ watchEffect(() => {
 
 <template>
   <!-- Charging: total = powerloss + screen + heatpipe + system other + battery in -->
-  <!-- Not Charging: total = screen + heatpipe + system other -->
+  <!-- External idle: total = powerloss + screen + heatpipe + system other -->
+  <!-- Battery: total = screen + heatpipe + system other -->
   <div
     v-if="data"
     class="relative h-3 overflow-hidden rounded flex transition-all duration-500"
