@@ -1,4 +1,5 @@
-import { events } from '@/bindings'
+import { commands, events } from '@/bindings'
+import { resolveLocale, type SupportedLocale } from '@/lib/locale'
 import { useI18n } from 'vue-i18n'
 
 export function useSetup() {
@@ -7,27 +8,34 @@ export function useSetup() {
   const preference = usePreference()
   const preferDark = usePreferredDark()
 
-  i18n.locale.value = preferedLang.value[0]
+  i18n.locale.value = resolveLocale(preferedLang.value[0], 'en')
 
-  const toggleDark = async () => {
-    document.documentElement.classList.toggle('dark', preference.theme === 'system'
-      ? preferDark.value
-      : preference.theme === 'dark')
+  const applyTheme = async (theme = preference.theme) => {
+    document.documentElement.classList.toggle(
+      'dark',
+      theme === 'system' ? preferDark.value : theme === 'dark',
+    )
+    try {
+      await commands.switchTheme(theme)
+    }
+    catch (err) {
+      console.warn('[theme] switchTheme failed', err)
+    }
   }
 
   preference.$tauri.start().then(() => {
-    toggleDark()
-    i18n.locale.value = preference.language
+    applyTheme()
+    i18n.locale.value = resolveLocale(preference.language, i18n.locale.value as SupportedLocale)
   })
 
-  watch([preferDark, () => preference.theme], toggleDark)
+  watch([preferDark, () => preference.theme], () => applyTheme())
 
   events.preferenceEvent.listen(({ payload }) => {
     if ('theme' in payload) {
-      toggleDark()
+      applyTheme(payload.theme)
     }
     if ('language' in payload) {
-      i18n.locale.value = payload.language
+      i18n.locale.value = resolveLocale(payload.language, i18n.locale.value as SupportedLocale)
     }
   })
 
