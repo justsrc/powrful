@@ -6,8 +6,12 @@ const power = usePower()
 const rawData = usePowerRaw()
 
 const showRemainDuration = ref(true)
+const hasTimeRemain = computed(() => {
+  const secs = power.value.timeRemain?.secs
+  return Number.isFinite(secs) && secs > 0
+})
 const showAdapterBadge = computed(() =>
-  power.value.isCharging || (power.value.isExternalPower && power.value.adapterWatts > 0),
+  power.value.isExternalPower && power.value.adapterWatts > 0,
 )
 const buttonText = computed(() => {
   const secs = power.value.timeRemain?.secs
@@ -52,7 +56,7 @@ const buttonText = computed(() => {
       power.adapterAmperage }}A)</span>
   </div>
   <div
-    v-else
+    v-else-if="!power.isExternalPower && hasTimeRemain"
     class="rounded-md dark:bg-blue-600 bg-blue-600 px-2 py-1 text-xs truncate font-mono w-20 text-background flex items-center justify-center
             cursor-pointer hover:bg-blue-600 transition-colors
             "
@@ -63,5 +67,11 @@ const buttonText = computed(() => {
       class="size-3 text-background/80 transition-transform duration-300"
       :class="{ 'rotate-180': showRemainDuration }"
     />
+  </div>
+  <div
+    v-else-if="!power.isExternalPower"
+    class="rounded-md dark:bg-blue-600 bg-blue-600 px-2 py-1 text-xs truncate font-mono w-20 text-background flex items-center justify-center"
+  >
+    <span class="font-bold">{{ buttonText }}</span>
   </div>
 </template>
