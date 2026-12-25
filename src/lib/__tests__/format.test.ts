@@ -41,4 +41,16 @@ describe('formatChargingDuration', () => {
     expect(formatChargingDuration(0, translate)).toBe('0m')
     expect(translate).toHaveBeenCalledWith('time.minute', 0)
   })
+
+  it('clamps negative or non-finite durations to zero', () => {
+    const translate = makeTranslate()
+    expect(formatChargingDuration(-120, translate)).toBe('0m')
+    expect(formatChargingDuration(Number.NaN, translate)).toBe('0m')
+    expect(formatChargingDuration(Number.POSITIVE_INFINITY, translate)).toBe('0m')
+  })
+
+  it('truncates fractional seconds to whole minutes', () => {
+    const translate = makeTranslate()
+    expect(formatChargingDuration(90.75, translate)).toBe('1m')
+  })
 })

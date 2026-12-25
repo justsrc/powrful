@@ -51,10 +51,10 @@ const power = usePower()
       <div
         v-else
         class="flex justify-between items-center w-full rounded-lg border bg-muted/50 p-4 font-mono text-secondary-foreground text-xs h-[120px]"
-        :class="[power.isCharging ? '' : 'flex-row-reverse']"
+        :class="[power.isExternalPower ? '' : 'flex-row-reverse']"
       >
         <FlowItem
-          v-if="power.isCharging"
+          v-if="power.isExternalPower"
           :tooltip="$t('flow.adapter_power')"
           :icon="CloudLightningIcon"
           color="text-yellow-500"
@@ -63,7 +63,7 @@ const power = usePower()
         </FlowItem>
 
         <CommonTooltip
-          v-if="power.isCharging"
+          v-if="power.isExternalPower"
           :content="`${$t('flow.power_loss')}: ${power.efficiencyLoss}mw`"
           as-child
         >

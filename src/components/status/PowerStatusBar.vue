@@ -36,18 +36,24 @@ interface BarData {
 const data = ref<BarData>()
 const handle = watchEffect(() => {
   const parts: Record<string, number> = {
-    systemTotal: power.value.systemLoad,
+    systemTotal: Math.max(power.value.systemLoad, 0),
   }
 
-  if (power.value.isCharging) {
-    parts.batteryIn = power.value.systemIn - parts.systemTotal
-    parts.powerLoss = power.value.efficiencyLoss
+  const onExternalPower = power.value.isExternalPower
+  const efficiencyLoss = Math.max(power.value.efficiencyLoss, 0)
+
+  if (onExternalPower) {
+    const batteryIn = Math.max(power.value.systemIn - parts.systemTotal, 0)
+    if (batteryIn > 0)
+      parts.batteryIn = batteryIn
+    if (efficiencyLoss > 0)
+      parts.powerLoss = efficiencyLoss
   }
 
   if (!power.value.isRemote) {
-    parts.screen = power.value.brightnessPower
-    parts.heatpipe = power.value.heatpipePower
-    parts.systemOther = parts.systemTotal - parts.screen - parts.heatpipe
+    parts.screen = Math.max(power.value.brightnessPower, 0)
+    parts.heatpipe = Math.max(power.value.heatpipePower, 0)
+    parts.systemOther = Math.max(parts.systemTotal - parts.screen - parts.heatpipe, 0)
     delete parts.systemTotal
   }
 
@@ -60,20 +66,21 @@ const handle = watchEffect(() => {
       return ret
     })
 
-  const sum = power.value.isCharging
-    ? power.value.systemIn + power.value.efficiencyLoss
-    : power.value.systemLoad
+  const sum = onExternalPower
+    ? Math.max(power.value.systemIn + efficiencyLoss, parts.systemOther ?? parts.systemTotal ?? 0, current)
+    : Math.max(power.value.systemLoad, current)
+  const safeSum = sum > 0 ? sum : 1
   data.value = {
     parts: Object.entries(parts)
       .map(([key, value]) =>
         [key, {
           value,
-          left: sorted[sorted.findIndex(([k]) => k === key)][1] / sum,
+          left: sorted[sorted.findIndex(([k]) => k === key)][1] / safeSum,
           color: colors[sorted.findIndex(([k]) => k === key)],
           locale: localeMap.value[key as keyof UnwrapRef<typeof localeMap>],
         }],
       ),
-    sum,
+    sum: safeSum,
   }
 })
 

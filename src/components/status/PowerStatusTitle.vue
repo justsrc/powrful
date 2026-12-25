@@ -6,15 +6,22 @@ const power = usePower()
 const rawData = usePowerRaw()
 
 const showRemainDuration = ref(true)
+const showAdapterBadge = computed(() =>
+  power.value.isCharging || (power.value.isExternalPower && power.value.adapterWatts > 0),
+)
 const buttonText = computed(() => {
+  const secs = power.value.timeRemain?.secs
+  if (!Number.isFinite(secs) || secs <= 0)
+    return '—'
+
   if (showRemainDuration.value) {
-    const minutes = power.value.timeRemain.secs / 60
+    const minutes = Math.floor(secs / 60)
     const hours = Math.floor(minutes / 60)
 
     return `${hours}h ${minutes % 60}m`
   }
   return format(
-    addSeconds(new Date(), power.value.timeRemain.secs),
+    addSeconds(new Date(), secs),
     'HH:mm',
   )
 })
@@ -35,7 +42,7 @@ const buttonText = computed(() => {
 
   <Skeleton v-if="power.isLoading" class="w-24 h-6" />
   <div
-    v-else-if="power.isCharging"
+    v-else-if="showAdapterBadge"
     class="rounded-md
     bg-gradient-to-r from-blue-500 to-blue-600
     px-2 py-1 text-xs truncate font-mono"
