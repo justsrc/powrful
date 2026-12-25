@@ -287,6 +287,88 @@ fn parse_mac_ioreg(dic: CFDictionary) -> anyhow::Result<IORegistry> {
     Ok(dict_into::<repr::IORegistry>(dic)?.into())
 }
 
+#[derive(Debug)]
+pub struct MergedPowerData {
+    pub from: PowerDataFrom,
+    pub smc: Option<SMCPowerData>,
+    pub ioreg: IORegistry,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PowerDataFrom {
+    #[default]
+    Local,
+    Remote((String, String, InterfaceType)),
+}
+
+impl Deref for MergedPowerData {
+    type Target = IORegistry;
+
+    fn deref(&self) -> &Self::Target {
+        &self.ioreg
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct PowerStatistic {
+    pub max_battery_power: f32,
+    pub max_input_power: f32,
+    pub max_system_power: f32,
+
+    pub battery_history: VecDeque<u64>,
+    pub input_history: VecDeque<u64>,
+    pub system_history: VecDeque<u64>,
+}
+
+impl PowerStatistic {
+    pub fn update(&mut self, battery_power: f32, input_power: f32, system_power: f32) {
+        if battery_power > self.max_battery_power {
+            self.max_battery_power = battery_power;
+        }
+
+        if input_power > self.max_input_power {
+            self.max_input_power = input_power;
+        }
+
+        if system_power > self.max_system_power {
+            self.max_system_power = system_power;
+        }
+
+        self.battery_history.push_back(battery_power.abs() as u64);
+        if self.battery_history.len() > 50 {
+            self.battery_history.pop_front();
+        }
+
+        self.input_history.push_back(input_power.abs() as u64);
+        if self.input_history.len() > 50 {
+            self.input_history.pop_front();
+        }
+
+        self.system_history.push_back(system_power.abs() as u64);
+        if self.system_history.len() > 200 {
+            self.system_history.pop_front();
+        }
+    }
+
+    pub fn battery_history(&self, width: usize) -> Vec<SparklineBar> {
+        skip_until(self.battery_history.iter(), width)
+            .map(|v| SparklineBar::from(*v))
+            .collect()
+    }
+
+    pub fn input_history(&self, width: usize) -> Vec<SparklineBar> {
+        skip_until(self.input_history.iter(), width)
+            .map(|v| SparklineBar::from(*v))
+            .collect()
+    }
+
+    pub fn system_history(&self, width: usize) -> Vec<SparklineBar> {
+        skip_until(self.system_history.iter(), width)
+            .map(|v| SparklineBar::from(*v))
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -553,87 +635,5 @@ mod tests {
             NormalizedResource::from((&io, &SMCPowerData::default())).absolute_battery_level,
             73.
         );
-    }
-}
-
-#[derive(Debug)]
-pub struct MergedPowerData {
-    pub from: PowerDataFrom,
-    pub smc: Option<SMCPowerData>,
-    pub ioreg: IORegistry,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum PowerDataFrom {
-    #[default]
-    Local,
-    Remote((String, String, InterfaceType)),
-}
-
-impl Deref for MergedPowerData {
-    type Target = IORegistry;
-
-    fn deref(&self) -> &Self::Target {
-        &self.ioreg
-    }
-}
-
-#[derive(Debug, Default)]
-pub struct PowerStatistic {
-    pub max_battery_power: f32,
-    pub max_input_power: f32,
-    pub max_system_power: f32,
-
-    pub battery_history: VecDeque<u64>,
-    pub input_history: VecDeque<u64>,
-    pub system_history: VecDeque<u64>,
-}
-
-impl PowerStatistic {
-    pub fn update(&mut self, battery_power: f32, input_power: f32, system_power: f32) {
-        if battery_power > self.max_battery_power {
-            self.max_battery_power = battery_power;
-        }
-
-        if input_power > self.max_input_power {
-            self.max_input_power = input_power;
-        }
-
-        if system_power > self.max_system_power {
-            self.max_system_power = system_power;
-        }
-
-        self.battery_history.push_back(battery_power.abs() as u64);
-        if self.battery_history.len() > 50 {
-            self.battery_history.pop_front();
-        }
-
-        self.input_history.push_back(input_power.abs() as u64);
-        if self.input_history.len() > 50 {
-            self.input_history.pop_front();
-        }
-
-        self.system_history.push_back(system_power.abs() as u64);
-        if self.system_history.len() > 200 {
-            self.system_history.pop_front();
-        }
-    }
-
-    pub fn battery_history(&self, width: usize) -> Vec<SparklineBar> {
-        skip_until(self.battery_history.iter(), width)
-            .map(|v| SparklineBar::from(*v))
-            .collect()
-    }
-
-    pub fn input_history(&self, width: usize) -> Vec<SparklineBar> {
-        skip_until(self.input_history.iter(), width)
-            .map(|v| SparklineBar::from(*v))
-            .collect()
-    }
-
-    pub fn system_history(&self, width: usize) -> Vec<SparklineBar> {
-        skip_until(self.system_history.iter(), width)
-            .map(|v| SparklineBar::from(*v))
-            .collect()
     }
 }
