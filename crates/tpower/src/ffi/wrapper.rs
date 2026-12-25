@@ -1,7 +1,7 @@
 use std::ptr::{null, null_mut};
 
 use core_foundation::{
-    base::TCFType,
+    base::{CFGetTypeID, CFRelease, TCFType},
     dictionary::CFDictionaryRef,
     propertylist::kCFPropertyListXMLFormat_v1_0,
     string::{CFString, CFStringRef},
@@ -26,7 +26,7 @@ unsafe impl Send for ServiceConnection {}
 unsafe impl Sync for ServiceConnection {}
 
 impl ServiceConnection {
-    fn start(device: AMDeviceRef, service_name: &str) -> Self {
+    fn start(device: AMDeviceRef, service_name: &str) -> Result<Self, DeviceError> {
         unsafe {
             let service_name = cfstr!(service_name);
             let service_ptr: AMDServiceConnectionRef = null_mut();
@@ -39,10 +39,13 @@ impl ServiceConnection {
             );
 
             if result != 0 {
-                panic!("couldn't start service {}", result);
+                return Err(DeviceError::ServiceStart(result));
+            }
+            if service_ptr.is_null() {
+                return Err(DeviceError::ServiceStart(-1));
             }
 
-            ServiceConnection(service_ptr)
+            Ok(ServiceConnection(service_ptr))
         }
     }
 
@@ -71,7 +74,9 @@ impl ServiceConnection {
 
 impl Drop for ServiceConnection {
     fn drop(&mut self) {
-        unsafe { AMDServiceConnectionInvalidate(self.0) }
+        if !self.0.is_null() {
+            unsafe { AMDServiceConnectionInvalidate(self.0) }
+        }
     }
 }
 
@@ -99,15 +104,21 @@ pub enum DeviceError {
 
     #[error("session failed: {0}")]
     Session(i32),
+
+    #[error("couldn't start service: {0}")]
+    ServiceStart(i32),
 }
 
 impl Device {
     /// # Safety
     /// `device` must be a valid AMDeviceRef
     pub unsafe fn new(device: AMDeviceRef) -> Self {
-        let udid =
-            unsafe { CFString::wrap_under_create_rule(AMDeviceCopyDeviceIdentifier(device)) }
-                .to_string();
+        let udid_ref = unsafe { AMDeviceCopyDeviceIdentifier(device) };
+        let udid = if udid_ref.is_null() {
+            String::new()
+        } else {
+            unsafe { CFString::wrap_under_create_rule(udid_ref) }.to_string()
+        };
         Self {
             device,
             udid,
@@ -123,6 +134,15 @@ impl Device {
                 cfstr!("DeviceName").as_concrete_TypeRef(),
             )
         } as CFStringRef;
+
+        if name.is_null() {
+            return String::new();
+        }
+
+        if unsafe { CFGetTypeID(name.cast()) != CFString::type_id() } {
+            unsafe { CFRelease(name.cast()) };
+            return String::new();
+        }
 
         unsafe { CFString::wrap_under_create_rule(name) }.to_string()
     }
@@ -188,7 +208,7 @@ impl Device {
         Ok(())
     }
 
-    pub fn start_service(&self, service_name: &str) -> ServiceConnection {
+    pub fn start_service(&self, service_name: &str) -> Result<ServiceConnection, DeviceError> {
         ServiceConnection::start(self.device, service_name)
     }
 }
@@ -197,5 +217,24 @@ impl Drop for Device {
     fn drop(&mut self) {
         self.stop_session();
         self.disconnect();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DeviceError, ServiceConnection};
+    use std::ptr::null;
+
+    #[test]
+    fn null_service_connection_drops_safely() {
+        drop(ServiceConnection(null()));
+    }
+
+    #[test]
+    fn service_start_error_formats_code() {
+        assert_eq!(
+            DeviceError::ServiceStart(-402653158).to_string(),
+            "couldn't start service: -402653158"
+        );
     }
 }
