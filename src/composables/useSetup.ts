@@ -1,5 +1,15 @@
-import { events } from '@/bindings'
+import { commands, events, type Theme } from '@/bindings'
+import { resolveActiveLocale, resolvePreferredLocale } from '@/lib/locale'
+import { usePreference } from '@/stores/preference'
+import { usePreferredDark, usePreferredLanguages } from '@vueuse/core'
+import { onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+function getSystemDark(fallback: boolean) {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)').matches
+    : fallback
+}
 
 export function useSetup() {
   const i18n = useI18n()
@@ -7,28 +17,88 @@ export function useSetup() {
   const preference = usePreference()
   const preferDark = usePreferredDark()
 
-  i18n.locale.value = preferedLang.value[0]
+  const activeTheme = ref<Theme>(preference.theme)
+  const activeLanguage = ref<string>(preference.language)
+  let lastSyncedTheme: Theme | undefined
+  let themeSyncSeq = 0
 
-  const toggleDark = async () => {
-    document.documentElement.classList.toggle('dark', preference.theme === 'system'
-      ? preferDark.value
-      : preference.theme === 'dark')
+  const syncLocale = (language = activeLanguage.value) => {
+    const browserLocale = resolvePreferredLocale(preferedLang.value, 'en')
+    i18n.locale.value = resolveActiveLocale(language, preferedLang.value, browserLocale)
   }
 
+  const syncDarkClass = (theme: Theme) => {
+    const isDark = theme === 'system' ? getSystemDark(preferDark.value) : theme === 'dark'
+    document.documentElement.classList.toggle('dark', isDark)
+  }
+
+  const applyTheme = async (theme: Theme) => {
+    const seq = ++themeSyncSeq
+
+    if (theme !== 'system')
+      syncDarkClass(theme)
+
+    if (lastSyncedTheme !== theme) {
+      lastSyncedTheme = theme
+      try {
+        await commands.switchTheme(theme)
+      }
+      catch (err) {
+        if (lastSyncedTheme === theme)
+          lastSyncedTheme = undefined
+        console.warn('[theme] switchTheme failed', err)
+      }
+    }
+
+    if (seq !== themeSyncSeq)
+      return
+
+    syncDarkClass(theme)
+  }
+
+  syncLocale()
+
   preference.$tauri.start().then(() => {
-    toggleDark()
-    i18n.locale.value = preference.language
+    activeTheme.value = preference.theme
+    activeLanguage.value = preference.language
+    syncLocale(activeLanguage.value)
+    applyTheme(activeTheme.value)
   })
 
-  watch([preferDark, () => preference.theme], toggleDark)
+  watch(activeTheme, (theme) => {
+    applyTheme(theme)
+  })
 
-  events.preferenceEvent.listen(({ payload }) => {
+  watch(() => preference.theme, (theme) => {
+    activeTheme.value = theme
+  })
+
+  watch(preferDark, () => {
+    if (activeTheme.value === 'system')
+      syncDarkClass('system')
+  })
+
+  watch(() => preference.language, (language) => {
+    activeLanguage.value = language
+    syncLocale(language)
+  })
+
+  watch(preferedLang, () => {
+    syncLocale(activeLanguage.value)
+  })
+
+  const unlistenPreference = events.preferenceEvent.listen(({ payload }) => {
     if ('theme' in payload) {
-      toggleDark()
+      activeTheme.value = payload.theme
     }
     if ('language' in payload) {
-      i18n.locale.value = payload.language
+      activeLanguage.value = payload.language
+      syncLocale(payload.language)
     }
+  })
+
+  onScopeDispose(() => {
+    unlistenPreference.then(unlisten => unlisten()).catch(() => {})
   })
 
   // notify rust to get a instant update
