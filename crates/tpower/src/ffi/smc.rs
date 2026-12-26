@@ -2,6 +2,7 @@ use core::{mem::size_of, str};
 use std::{collections::HashMap, ffi::CString, str::FromStr};
 
 use io_kit_sys::{
+    ret::{kIOReturnError, kIOReturnNotFound},
     types::{io_connect_t, io_service_t},
     IOConnectCallStructMethod, IOIteratorNext, IOMasterPort, IOObjectRelease, IOServiceClose,
     IOServiceGetMatchingServices, IOServiceMatching, IOServiceOpen,
@@ -17,6 +18,8 @@ const CMD_READ_BYTES: u8 = 5;
 const CMD_WRITE_BYTES: u8 = 6;
 const CMD_READ_KEYINFO: u8 = 9;
 
+const SMC_KEY_NOT_FOUND: u8 = 0x84;
+
 const SMC_SENSORS: [&str; 11] = [
     "PPBR", "PDTR", "PSTR", "PHPC", "PDBR", "B0FC", "SBAR", "CHCC", "B0TE", "B0TF", "TB0T",
 ];
@@ -31,6 +34,7 @@ impl SMCReadSensor for SMCConnection {
             .into_iter()
             .fold(SMCPowerData::default(), |mut acc, key| {
                 if let Ok(Some(val)) = self.read_key(key).map(|v| v.value()) {
+                    let val = Some(val);
                     match key {
                         "PPBR" => acc.battery_rate = val,
                         "PDTR" => acc.delivery_rate = val,
@@ -52,26 +56,28 @@ impl SMCReadSensor for SMCConnection {
     }
 }
 
+/// SMC readings; `None` when a key is absent or undecodable so callers can
+/// fall back to IORegistry values instead of treating missing keys as zero.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SMCPowerData {
-    pub battery_rate: f32,
-    pub delivery_rate: f32,
-    pub system_total: f32,
-    pub heatpipe: f32,
-    pub brightness: f32,
-    pub full_charge_capacity: f32,
-    pub current_capacity: f32,
-    pub charging_status: f32,
-    pub time_to_empty: f32,
-    pub time_to_full: f32,
-    pub temperature: f32,
+    pub battery_rate: Option<f32>,
+    pub delivery_rate: Option<f32>,
+    pub system_total: Option<f32>,
+    pub heatpipe: Option<f32>,
+    pub brightness: Option<f32>,
+    pub full_charge_capacity: Option<f32>,
+    pub current_capacity: Option<f32>,
+    pub charging_status: Option<f32>,
+    pub time_to_empty: Option<f32>,
+    pub time_to_full: Option<f32>,
+    pub temperature: Option<f32>,
 }
 
 impl SMCPowerData {
     pub fn is_charging(&self) -> bool {
-        self.charging_status > f32::EPSILON
+        self.charging_status.is_some_and(|v| v > f32::EPSILON)
     }
 }
 
@@ -168,41 +174,48 @@ impl FromStr for SMCType {
     }
 }
 
-fn fp_to_float32(fp: &str, bytes: &[u8; 32], _size: u32) -> Result<f32, ()> {
-    let (div, signed) = match fp {
-        "fp1f" => (32768.0, false),
-        "fp2e" => (16384.0, false),
-        "fp3d" => (8192.0, false),
-        "fp4c" => (4096.0, false),
-        "fp5b" => (2048.0, false),
-        "fp6a" => (1024.0, false),
-        "fp79" => (512.0, false),
-        "fp88" => (256.0, false),
-        "fpa6" => (64.0, false),
-        "fpc4" => (16.0, false),
-        "fpe2" => (4.0, false),
-        // Signed
-        "sp1e" => (16384.0, true),
-        "sp2d" => (8192.0, true),
-        "sp3c" => (4096.0, true),
-        "sp4b" => (2048.0, true),
-        "sp5a" => (1024.0, true),
-        "sp69" => (512.0, true),
-        "sp78" => (256.0, true),
-        "sp87" => (128.0, true),
-        "sp96" => (64.0, true),
-        "spa5" => (32.0, true),
-        "spb4" => (16.0, true),
-        "spf0" => (1.0, true),
-        _ => (0.0, false),
+/// Decode SMC fixed-point types (`fpXY` unsigned / `spXY` signed), where `X`
+/// and `Y` are hex integer and fractional bit counts summing to 16 (or 15
+/// plus the sign bit for `spXY`). SMC fixed-point payloads are big-endian.
+fn fixed_point_to_f32(data_type: &str, bytes: &[u8; 32]) -> Option<f32> {
+    let mut chars = data_type.chars();
+    let signed = match chars.next()? {
+        'f' => false,
+        's' => true,
+        _ => return None,
     };
-
-    let res = u16::from_le_bytes(bytes[0..2].try_into().unwrap());
-
-    if signed {
-        Ok(res as i16 as f32 / div)
+    if chars.next()? != 'p' {
+        return None;
+    }
+    let int_bits = chars.next()?.to_digit(16)?;
+    let fraction_bits = chars.next()?.to_digit(16)?;
+    if chars.next().is_some() {
+        return None;
+    }
+    let expected_bits = if signed { 15 } else { 16 };
+    if int_bits + fraction_bits != expected_bits {
+        return None;
+    }
+    let raw = u16::from_be_bytes([bytes[0], bytes[1]]);
+    let value = if signed {
+        f32::from(raw as i16)
     } else {
-        Ok(res as f32 / div)
+        f32::from(raw)
+    };
+    Some(value / (1u32 << fraction_bits) as f32)
+}
+
+/// Integer SMC values are little-endian on Apple Silicon and big-endian on
+/// Intel Macs.
+fn int_from_bytes<const N: usize>(bytes: &[u8; 32], big_endian: bool) -> u64 {
+    let mut buf = [0u8; N];
+    buf.copy_from_slice(&bytes[..N]);
+    if big_endian {
+        buf.iter().fold(0, |acc, b| (acc << 8) | u64::from(*b))
+    } else {
+        buf.iter()
+            .rev()
+            .fold(0, |acc, b| (acc << 8) | u64::from(*b))
     }
 }
 
@@ -217,37 +230,76 @@ pub struct SMCVal {
 
 impl SMCVal {
     fn value(&self) -> Option<f32> {
-        match SMCType::from_str(self.data_type_str()) {
-            Ok(SMCType::FLT) => {
-                let mut buf = [0u8; 4];
-                buf.copy_from_slice(&self.bytes[0..4]);
-                Some(f32::from_le_bytes(buf))
-            }
-            Ok(SMCType::UI8) => Some(self.bytes[0] as f32),
-            Ok(SMCType::UI16) => {
-                let mut buf = [0u8; 2];
-                buf.copy_from_slice(&self.bytes[0..2]);
-                Some(u16::from_le_bytes(buf) as f32)
-            }
-            Ok(SMCType::UI32) => {
-                let mut buf = [0u8; 4];
-                buf.copy_from_slice(&self.bytes[0..4]);
-                Some(u32::from_le_bytes(buf) as f32)
-            }
-            Ok(SMCType::IOFT) => {
-                fp_to_float32(self.data_type_str(), &self.bytes, self.data_size).ok()
-            }
-            Ok(_) => None,
-            Err(_) => None,
-        }
+        self.value_with_int_order(cfg!(target_arch = "x86_64"))
     }
 
-    fn data_type_str(&self) -> &str {
-        match str::from_utf8(&self.data_type) {
-            Ok(s) => s,
-            Err(e) => panic!("{}", e),
+    fn value_with_int_order(&self, big_endian_ints: bool) -> Option<f32> {
+        if self.data_size == 0 {
+            return None;
         }
-        .trim()
+        let data_type = self.data_type_str()?;
+        let val = match SMCType::from_str(data_type) {
+            Ok(SMCType::FLT) if self.data_size == 4 => {
+                let mut buf = [0u8; 4];
+                buf.copy_from_slice(&self.bytes[0..4]);
+                Some(f32::from_ne_bytes(buf))
+            }
+            Ok(SMCType::UI8) if self.data_size == 1 => Some(f32::from(self.bytes[0])),
+            Ok(SMCType::SI8) if self.data_size == 1 => Some(f32::from(self.bytes[0] as i8)),
+            Ok(SMCType::UI16) if self.data_size == 2 => {
+                Some(int_from_bytes::<2>(&self.bytes, big_endian_ints) as f32)
+            }
+            Ok(SMCType::SI16) if self.data_size == 2 => {
+                Some(f32::from(
+                    int_from_bytes::<2>(&self.bytes, big_endian_ints) as u16 as i16,
+                ))
+            }
+            Ok(SMCType::UI32) if self.data_size == 4 => {
+                Some(int_from_bytes::<4>(&self.bytes, big_endian_ints) as f32)
+            }
+            Ok(SMCType::SI32) if self.data_size == 4 => {
+                Some(int_from_bytes::<4>(&self.bytes, big_endian_ints) as u32 as i32 as f32)
+            }
+            // 48.16 fixed point, native endianness
+            Ok(SMCType::IOFT) if self.data_size == 8 => {
+                let mut buf = [0u8; 8];
+                buf.copy_from_slice(&self.bytes[0..8]);
+                Some(u64::from_ne_bytes(buf) as f32 / 65536.0)
+            }
+            Ok(
+                SMCType::FP2E
+                | SMCType::FP4C
+                | SMCType::FP5B
+                | SMCType::FP88
+                | SMCType::FPE2
+                | SMCType::SP4B
+                | SMCType::SP78,
+            )
+            | Err(()) => (self.data_size == 2)
+                .then(|| fixed_point_to_f32(data_type, &self.bytes))
+                .flatten(),
+            Ok(
+                SMCType::CH8
+                | SMCType::FDS
+                | SMCType::FLAG
+                | SMCType::HEX
+                | SMCType::FLT
+                | SMCType::UI8
+                | SMCType::SI8
+                | SMCType::UI16
+                | SMCType::SI16
+                | SMCType::UI32
+                | SMCType::SI32
+                | SMCType::IOFT,
+            ) => None,
+        };
+        val.filter(|v| v.is_finite())
+    }
+
+    fn data_type_str(&self) -> Option<&str> {
+        str::from_utf8(&self.data_type)
+            .ok()
+            .map(|s| s.trim_matches(|c: char| c == '\0' || c.is_whitespace()))
     }
 }
 
@@ -271,7 +323,8 @@ impl SMCConnection {
             }
 
             // Create matching dictionary
-            let service = CString::new(service_name).unwrap();
+            let service =
+                CString::new(service_name).map_err(|_| kern_return::KERN_INVALID_ARGUMENT)?;
             let matching = IOServiceMatching(service.as_ptr());
 
             // Get matching services
@@ -306,7 +359,7 @@ impl SMCConnection {
     }
 
     pub fn read_key(&mut self, key: &str) -> Result<SMCVal, kern_return_t> {
-        let key_int = str_to_u32(key);
+        let key_int = key_str_to_u32(key)?;
         let mut val = SMCVal::default();
 
         // First get key info from cache or SMC
@@ -348,8 +401,12 @@ impl SMCConnection {
 
         let output = self.call(KERNEL_INDEX_SMC, &input)?;
 
-        // Cache the result
+        // Cache only valid key metadata so missing/unreadable keys cannot poison
+        // future lookups.
         let info = output.key_info;
+        if info.data_size == 0 || info.data_type == 0 {
+            return Err(kIOReturnNotFound);
+        }
         self.key_info_cache.insert(key, info);
 
         Ok(info)
@@ -357,7 +414,10 @@ impl SMCConnection {
 
     #[allow(dead_code)]
     pub fn write_key(&mut self, val: &SMCVal) -> Result<(), kern_return_t> {
-        let key = str_to_u32(std::str::from_utf8(&val.key).unwrap());
+        let key = match std::str::from_utf8(&val.key) {
+            Ok(key) => key_str_to_u32(key)?,
+            Err(_) => return Err(kern_return::KERN_INVALID_ARGUMENT),
+        };
 
         // Get key info first
         let key_info = self.get_key_info(key)?;
@@ -397,7 +457,15 @@ impl SMCConnection {
             }
         }
 
-        Ok(output)
+        smc_output_result(output)
+    }
+}
+
+fn smc_output_result(output: SMCKeyData) -> Result<SMCKeyData, kern_return_t> {
+    match output.result {
+        0 => Ok(output),
+        SMC_KEY_NOT_FOUND => Err(kIOReturnNotFound),
+        _ => Err(kIOReturnError),
     }
 }
 
@@ -409,12 +477,15 @@ impl Drop for SMCConnection {
     }
 }
 
-fn str_to_u32(s: &str) -> u32 {
+fn key_str_to_u32(s: &str) -> Result<u32, kern_return_t> {
     let bytes = s.as_bytes();
-    ((bytes[0] as u32) << 24)
+    if bytes.len() != 4 {
+        return Err(kern_return::KERN_INVALID_ARGUMENT);
+    }
+    Ok(((bytes[0] as u32) << 24)
         | ((bytes[1] as u32) << 16)
         | ((bytes[2] as u32) << 8)
-        | (bytes[3] as u32)
+        | (bytes[3] as u32))
 }
 
 fn u32_to_bytes(val: u32) -> [u8; 4] {
@@ -424,4 +495,147 @@ fn u32_to_bytes(val: u32) -> [u8; 4] {
         (val >> 8) as u8,
         val as u8,
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn val(data_type: &[u8; 4], size: u32, bytes: &[u8]) -> SMCVal {
+        let mut v = SMCVal {
+            data_type: *data_type,
+            data_size: size,
+            ..Default::default()
+        };
+        v.bytes[..bytes.len()].copy_from_slice(bytes);
+        v
+    }
+
+    #[test]
+    fn decodes_fixed_point_big_endian() {
+        assert_eq!(val(b"sp78", 2, &[0x1a, 0x80]).value(), Some(26.5));
+        assert_eq!(val(b"fpe2", 2, &[0x00, 0x10]).value(), Some(4.0));
+        assert_eq!(val(b"sp96", 2, &[0xff, 0x80]).value(), Some(-2.0));
+        assert_eq!(val(b"sp78", 1, &[0x1a]).value(), None);
+        assert_eq!(val(b"sp78", 4, &[0x1a, 0x80, 0, 0]).value(), None);
+        assert_eq!(val(b"fp00", 2, &[0x10, 0x00]).value(), None);
+        assert_eq!(val(b"spff", 2, &[0x10, 0x00]).value(), None);
+        assert_eq!(val(b"fp11", 2, &[0x10, 0x00]).value(), None);
+    }
+
+    #[test]
+    fn decodes_float_ioft_and_rejects_missing_or_invalid_types() {
+        assert_eq!(val(b"flt ", 4, &1.5f32.to_ne_bytes()).value(), Some(1.5));
+        assert_eq!(val(b"flt ", 2, &[0, 0]).value(), None);
+        assert_eq!(val(b"flt ", 4, &f32::NAN.to_ne_bytes()).value(), None);
+        assert_eq!(val(b"flt ", 4, &f32::INFINITY.to_ne_bytes()).value(), None);
+        assert_eq!(
+            val(b"flt ", 4, &f32::NEG_INFINITY.to_ne_bytes()).value(),
+            None
+        );
+        assert_eq!(
+            val(b"ioft", 8, &(3u64 << 16 | 0x8000).to_ne_bytes()).value(),
+            Some(3.5)
+        );
+        assert_eq!(val(b"ioft", 4, &[0, 0, 0, 0]).value(), None);
+        assert_eq!(val(b"flag", 1, &[1]).value(), None);
+        assert_eq!(val(b"\0\0\0\0", 0, &[]).value(), None);
+        assert_eq!(val(b"\xff\xff\xff\xff", 4, &[1, 2, 3, 4]).value(), None);
+    }
+
+    #[test]
+    fn decodes_eight_bit_integers() {
+        assert_eq!(val(b"ui8 ", 1, &[200]).value(), Some(200.0));
+        assert_eq!(val(b"si8 ", 1, &[0xf6]).value(), Some(-10.0));
+        assert_eq!(val(b"ui8 ", 2, &[200, 0]).value(), None);
+        assert_eq!(val(b"si8 ", 2, &[0xf6, 0]).value(), None);
+    }
+
+    #[test]
+    fn decodes_integers_in_both_endiannesses() {
+        // Apple Silicon little-endian
+        assert_eq!(
+            val(b"ui16", 2, &[0x89, 0x11]).value_with_int_order(false),
+            Some(4489.0)
+        );
+        assert_eq!(
+            val(b"si16", 2, &[0xc5, 0xff]).value_with_int_order(false),
+            Some(-59.0)
+        );
+        assert_eq!(
+            val(b"ui32", 4, &70_000u32.to_le_bytes()).value_with_int_order(false),
+            Some(70_000.0)
+        );
+        assert_eq!(
+            val(b"si32", 4, &(-1234i32).to_le_bytes()).value_with_int_order(false),
+            Some(-1234.0)
+        );
+
+        // Intel big-endian
+        assert_eq!(
+            val(b"ui16", 2, &[0x11, 0x89]).value_with_int_order(true),
+            Some(4489.0)
+        );
+        assert_eq!(
+            val(b"si16", 2, &[0xff, 0xc5]).value_with_int_order(true),
+            Some(-59.0)
+        );
+        assert_eq!(
+            val(b"ui32", 4, &70_000u32.to_be_bytes()).value_with_int_order(true),
+            Some(70_000.0)
+        );
+        assert_eq!(
+            val(b"si32", 4, &(-1234i32).to_be_bytes()).value_with_int_order(true),
+            Some(-1234.0)
+        );
+        assert_eq!(
+            val(b"ui16", 4, &[0x89, 0x11, 0, 0]).value_with_int_order(false),
+            None
+        );
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    #[test]
+    fn decodes_integers_little_endian_on_apple_silicon() {
+        assert_eq!(val(b"ui16", 2, &[0x89, 0x11]).value(), Some(4489.0));
+        assert_eq!(val(b"si16", 2, &[0xc5, 0xff]).value(), Some(-59.0));
+        assert_eq!(
+            val(b"ui32", 4, &70_000u32.to_le_bytes()).value(),
+            Some(70_000.0)
+        );
+        assert_eq!(
+            val(b"si32", 4, &(-1234i32).to_le_bytes()).value(),
+            Some(-1234.0)
+        );
+    }
+
+    #[test]
+    fn rejects_nonzero_smc_firmware_result_and_bad_key_lengths() {
+        let ok = SMCKeyData {
+            result: 0,
+            ..Default::default()
+        };
+        assert!(smc_output_result(ok).is_ok());
+
+        let missing = SMCKeyData {
+            result: SMC_KEY_NOT_FOUND,
+            ..Default::default()
+        };
+        assert_eq!(smc_output_result(missing).unwrap_err(), kIOReturnNotFound);
+
+        let unreadable = SMCKeyData {
+            result: 0x85,
+            ..Default::default()
+        };
+        assert_eq!(smc_output_result(unreadable).unwrap_err(), kIOReturnError);
+
+        assert_eq!(
+            key_str_to_u32("ABC").unwrap_err(),
+            kern_return::KERN_INVALID_ARGUMENT
+        );
+        assert_eq!(
+            key_str_to_u32("ABCDE").unwrap_err(),
+            kern_return::KERN_INVALID_ARGUMENT
+        );
+    }
 }

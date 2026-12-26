@@ -204,7 +204,9 @@ fn is_external_connected(io: &IORegistry, smc: Option<&SMCPowerData>) -> bool {
         None => {
             io.adapter_details.watts.is_some_and(|watts| watts > 0)
                 || io.ptd().is_some_and(|data| data.system_power_in > 0)
-                || smc.is_some_and(|data| data.is_charging() || data.delivery_rate > 0.1)
+                || smc.is_some_and(|data| {
+                    data.is_charging() || data.delivery_rate.is_some_and(|rate| rate > 0.1)
+                })
         }
     }
 }
@@ -227,6 +229,18 @@ fn normalized_from_sources(io: &IORegistry, smc: Option<&SMCPowerData>) -> Norma
     let efficiency_loss = io
         .ptd()
         .map_or(0.0, |d| d.adapter_efficiency_loss as f32 / 1000.);
+    let (io_system_in, io_system_load, io_battery_power, io_adapter_power) =
+        if let Some(d) = io.ptd() {
+            (
+                d.system_power_in as f32 / 1000.,
+                d.system_load as f32 / 1000.,
+                d.battery_power as f32 / 1000.,
+                (d.system_power_in + d.adapter_efficiency_loss) as f32 / 1000.,
+            )
+        } else {
+            Default::default()
+        };
+    let io_temperature = io.temperature as f32 / 100.;
 
     let (
         is_local,
@@ -245,44 +259,48 @@ fn normalized_from_sources(io: &IORegistry, smc: Option<&SMCPowerData>) -> Norma
             } else {
                 smc.time_to_empty
             };
-            let time_remain = duration_from_minutes_f32(smc_minutes)
+            let time_remain = smc_minutes
+                .and_then(duration_from_minutes_f32)
                 .or_else(|| duration_from_minutes_i32(io.time_remaining))
                 .unwrap_or(Duration::ZERO);
+            let system_in = smc.delivery_rate.unwrap_or(io_system_in);
+            let system_load = smc.system_total.unwrap_or(io_system_load);
+            let net = smc
+                .delivery_rate
+                .zip(smc.system_total)
+                .map(|(delivery, total)| delivery - total);
+            let battery_power = smc
+                .battery_rate
+                .into_iter()
+                .chain(net)
+                .reduce(f32::max)
+                .unwrap_or(io_battery_power);
+            let adapter_power = smc
+                .delivery_rate
+                .map_or(io_adapter_power, |delivery| delivery + efficiency_loss);
             (
                 true,
                 time_remain,
-                smc.delivery_rate,
-                smc.system_total,
-                smc.battery_rate.max(smc.delivery_rate - smc.system_total),
-                smc.delivery_rate + efficiency_loss,
-                smc.brightness,
-                smc.heatpipe,
-                smc.temperature,
-            )
-        }
-        None => {
-            let (system_in, system_load, battery_power, adapter_power) = if let Some(d) = io.ptd() {
-                (
-                    d.system_power_in as f32 / 1000.,
-                    d.system_load as f32 / 1000.,
-                    d.battery_power as f32 / 1000.,
-                    (d.system_power_in + d.adapter_efficiency_loss) as f32 / 1000.,
-                )
-            } else {
-                Default::default()
-            };
-            (
-                false,
-                duration_from_minutes_i32(io.time_remaining).unwrap_or(Duration::ZERO),
                 system_in,
                 system_load,
                 battery_power,
                 adapter_power,
-                0.,
-                0.,
-                io.temperature as f32 / 100.,
+                smc.brightness.unwrap_or(0.),
+                smc.heatpipe.unwrap_or(0.),
+                smc.temperature.unwrap_or(io_temperature),
             )
         }
+        None => (
+            false,
+            duration_from_minutes_i32(io.time_remaining).unwrap_or(Duration::ZERO),
+            io_system_in,
+            io_system_load,
+            io_battery_power,
+            io_adapter_power,
+            0.,
+            0.,
+            io_temperature,
+        ),
     };
 
     NormalizedResource {
@@ -751,8 +769,8 @@ mod tests {
                 ..Default::default()
             };
             let smc = SMCPowerData {
-                time_to_full: invalid_smc,
-                time_to_empty: invalid_smc,
+                time_to_full: Some(invalid_smc),
+                time_to_empty: Some(invalid_smc),
                 ..Default::default()
             };
             assert_eq!(
@@ -770,8 +788,8 @@ mod tests {
             Duration::from_secs(42 * 60)
         );
         let valid_smc = SMCPowerData {
-            time_to_empty: 19.0,
-            time_to_full: 65_535.0,
+            time_to_empty: Some(19.0),
+            time_to_full: Some(65_535.0),
             ..Default::default()
         };
         assert_eq!(
@@ -789,11 +807,11 @@ mod tests {
             ..Default::default()
         };
         let smc = SMCPowerData {
-            charging_status: 1.0,
-            delivery_rate: 18.5,
-            system_total: 18.5,
-            time_to_full: 65_535.0,
-            time_to_empty: 65_535.0,
+            charging_status: Some(1.0),
+            delivery_rate: Some(18.5),
+            system_total: Some(18.5),
+            time_to_full: Some(65_535.0),
+            time_to_empty: Some(65_535.0),
             ..Default::default()
         };
         let normalized = NormalizedResource::from((&io, &smc));
@@ -857,5 +875,35 @@ mod tests {
             NormalizedResource::from(&generic).adapter_name.as_deref(),
             Some("Power Adapter")
         );
+    }
+
+    #[test]
+    fn missing_smc_keys_fall_back_to_ioregistry_values() {
+        use crate::de::PowerTelemetryData;
+
+        let io = IORegistry {
+            temperature: 3150,
+            power_telemetry_data: Some(PowerTelemetryData {
+                adapter_efficiency_loss: 250,
+                battery_power: 11_500,
+                system_load: 8_500,
+                system_power_in: 20_000,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let smc = SMCPowerData {
+            heatpipe: Some(2.2),
+            ..Default::default()
+        };
+
+        let normalized = NormalizedResource::from((&io, &smc));
+        assert_eq!(normalized.system_in, 20.0);
+        assert_eq!(normalized.system_load, 8.5);
+        assert_eq!(normalized.battery_power, 11.5);
+        assert_eq!(normalized.adapter_power, 20.25);
+        assert_eq!(normalized.heatpipe_power, 2.2);
+        assert_eq!(normalized.brightness_power, 0.0);
+        assert_eq!(normalized.temperature, 31.5);
     }
 }
