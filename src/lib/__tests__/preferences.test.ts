@@ -13,9 +13,10 @@ describe('sanitizePreferences', () => {
       statusBarItem: 'none' as unknown as StatusBarItem,
       updateInterval: 2000,
     }
-    sanitizePreferences(prefs)
+    const repaired = sanitizePreferences(prefs)
     expect(prefs.statusBarItem).toBe('system')
     expect(prefs.updateInterval).toBe(2000)
+    expect(repaired).toEqual({ statusBarItem: 'system' })
   })
 
   it('resets out-of-range, fractional, or non-finite updateInterval values to default', () => {
@@ -24,21 +25,23 @@ describe('sanitizePreferences', () => {
         statusBarItem: 'heatpipe' as StatusBarItem,
         updateInterval: invalid,
       }
-      sanitizePreferences(prefs)
+      const repaired = sanitizePreferences(prefs)
       expect(prefs.statusBarItem).toBe('heatpipe')
       expect(prefs.updateInterval).toBe(DEFAULT_UPDATE_INTERVAL)
+      expect(repaired).toEqual({ updateInterval: DEFAULT_UPDATE_INTERVAL })
     }
   })
 
-  it('preserves valid boundary intervals and status bar items', () => {
+  it('preserves valid boundary intervals and status bar items without reporting repairs', () => {
     for (const interval of [MIN_UPDATE_INTERVAL, MAX_UPDATE_INTERVAL]) {
       const prefs = {
         statusBarItem: 'screen' as StatusBarItem,
         updateInterval: interval,
       }
-      sanitizePreferences(prefs)
+      const repaired = sanitizePreferences(prefs)
       expect(prefs.statusBarItem).toBe('screen')
       expect(prefs.updateInterval).toBe(interval)
+      expect(repaired).toEqual({})
     }
   })
 })

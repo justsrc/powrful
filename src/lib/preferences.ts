@@ -13,13 +13,19 @@ export interface SanitizablePreferences {
 
 /**
  * Repair stale or out-of-range preference values loaded from persisted state.
+ * Returns only the fields that were modified.
  */
-export function sanitizePreferences(prefs: SanitizablePreferences): void {
-  if (!VALID_STATUS_BAR_ITEMS.includes(prefs.statusBarItem))
+export function sanitizePreferences(prefs: SanitizablePreferences): Partial<SanitizablePreferences> {
+  const repaired: Partial<SanitizablePreferences> = {}
+  if (!VALID_STATUS_BAR_ITEMS.includes(prefs.statusBarItem)) {
     prefs.statusBarItem = 'system'
+    repaired.statusBarItem = 'system'
+  }
   if (!(Number.isInteger(prefs.updateInterval)
     && prefs.updateInterval >= MIN_UPDATE_INTERVAL
     && prefs.updateInterval <= MAX_UPDATE_INTERVAL)) {
     prefs.updateInterval = DEFAULT_UPDATE_INTERVAL
+    repaired.updateInterval = DEFAULT_UPDATE_INTERVAL
   }
+  return repaired
 }

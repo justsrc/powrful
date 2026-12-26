@@ -4,7 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
 import { startPreference, usePreference, usePreferenceAsync } from '../preference'
 
+const mockEmit = vi.hoisted(() => vi.fn(async () => {}))
 const mockStart = vi.hoisted(() => vi.fn<() => Promise<void>>())
+
+vi.mock('@/bindings', () => ({
+  events: {
+    preferenceEvent: {
+      emit: mockEmit,
+    },
+  },
+}))
 
 describe('startPreference', () => {
   beforeEach(() => {
@@ -12,6 +21,7 @@ describe('startPreference', () => {
     pinia.use(() => ({ $tauri: { start: mockStart } as any }))
     createApp({}).use(pinia)
     setActivePinia(pinia)
+    mockEmit.mockReset().mockResolvedValue(undefined)
     mockStart.mockReset()
   })
 
@@ -56,9 +66,11 @@ describe('startPreference', () => {
     expect(secondResolved).toBe(true)
     expect(preference.statusBarItem).toBe('system')
     expect(preference.updateInterval).toBe(DEFAULT_UPDATE_INTERVAL)
+    expect(mockEmit).toHaveBeenCalledWith({ statusBarItem: 'system' })
+    expect(mockEmit).toHaveBeenCalledWith({ updateInterval: DEFAULT_UPDATE_INTERVAL })
   })
 
-  it('clears the cached startup promise after failure so callers can retry', async () => {
+  it('does not emit events when hydrated values are valid and clears cache on failure', async () => {
     const preference = usePreference()
     let attempts = 0
 
@@ -78,5 +90,6 @@ describe('startPreference', () => {
     expect(attempts).toBe(2)
     expect(preference.statusBarItem).toBe('screen')
     expect(preference.updateInterval).toBe(2000)
+    expect(mockEmit).not.toHaveBeenCalled()
   })
 })

@@ -1,4 +1,5 @@
-import type { StatusBarItem, Theme } from '@/bindings'
+import type { PreferenceEvent, StatusBarItem, Theme } from '@/bindings'
+import { events } from '@/bindings'
 import { DEFAULT_UPDATE_INTERVAL, sanitizePreferences } from '@/lib/preferences'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -31,7 +32,7 @@ const startPromises = new WeakMap<object, Promise<void>>()
 
 /**
  * Start the Pinia Tauri store once per store instance so concurrent callers wait
- * for hydration and sanitization before reading or watching state.
+ * for hydration, sanitization, and backend event sync before reading or watching state.
  */
 export function startPreference(preference = usePreference()): Promise<void> {
   const existing = startPromises.get(preference)
@@ -39,8 +40,11 @@ export function startPreference(preference = usePreference()): Promise<void> {
     return existing
 
   const pending = preference.$tauri.start()
-    .then(() => {
-      sanitizePreferences(preference)
+    .then(async () => {
+      const repaired = sanitizePreferences(preference)
+      for (const [key, value] of Object.entries(repaired)) {
+        await events.preferenceEvent.emit({ [key]: value } as PreferenceEvent).catch(() => {})
+      }
     })
     .catch((error) => {
       startPromises.delete(preference)
