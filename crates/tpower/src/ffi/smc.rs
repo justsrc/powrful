@@ -2,6 +2,7 @@ use core::{mem::size_of, str};
 use std::{collections::HashMap, ffi::CString, str::FromStr};
 
 use io_kit_sys::{
+    ret::{kIOReturnError, kIOReturnNotFound},
     types::{io_connect_t, io_service_t},
     IOConnectCallStructMethod, IOIteratorNext, IOMasterPort, IOObjectRelease, IOServiceClose,
     IOServiceGetMatchingServices, IOServiceMatching, IOServiceOpen,
@@ -16,6 +17,8 @@ const KERNEL_INDEX_SMC: i32 = 2;
 const CMD_READ_BYTES: u8 = 5;
 const CMD_WRITE_BYTES: u8 = 6;
 const CMD_READ_KEYINFO: u8 = 9;
+
+const SMC_KEY_NOT_FOUND: u8 = 0x84;
 
 const SMC_SENSORS: [&str; 11] = [
     "PPBR", "PDTR", "PSTR", "PHPC", "PDBR", "B0FC", "SBAR", "CHCC", "B0TE", "B0TF", "TB0T",
@@ -320,7 +323,8 @@ impl SMCConnection {
             }
 
             // Create matching dictionary
-            let service = CString::new(service_name).unwrap();
+            let service =
+                CString::new(service_name).map_err(|_| kern_return::KERN_INVALID_ARGUMENT)?;
             let matching = IOServiceMatching(service.as_ptr());
 
             // Get matching services
@@ -355,7 +359,7 @@ impl SMCConnection {
     }
 
     pub fn read_key(&mut self, key: &str) -> Result<SMCVal, kern_return_t> {
-        let key_int = str_to_u32(key);
+        let key_int = key_str_to_u32(key)?;
         let mut val = SMCVal::default();
 
         // First get key info from cache or SMC
@@ -397,8 +401,12 @@ impl SMCConnection {
 
         let output = self.call(KERNEL_INDEX_SMC, &input)?;
 
-        // Cache the result
+        // Cache only valid key metadata so missing/unreadable keys cannot poison
+        // future lookups.
         let info = output.key_info;
+        if info.data_size == 0 || info.data_type == 0 {
+            return Err(kIOReturnNotFound);
+        }
         self.key_info_cache.insert(key, info);
 
         Ok(info)
@@ -407,7 +415,7 @@ impl SMCConnection {
     #[allow(dead_code)]
     pub fn write_key(&mut self, val: &SMCVal) -> Result<(), kern_return_t> {
         let key = match std::str::from_utf8(&val.key) {
-            Ok(key) => str_to_u32(key),
+            Ok(key) => key_str_to_u32(key)?,
             Err(_) => return Err(kern_return::KERN_INVALID_ARGUMENT),
         };
 
@@ -449,7 +457,15 @@ impl SMCConnection {
             }
         }
 
-        Ok(output)
+        smc_output_result(output)
+    }
+}
+
+fn smc_output_result(output: SMCKeyData) -> Result<SMCKeyData, kern_return_t> {
+    match output.result {
+        0 => Ok(output),
+        SMC_KEY_NOT_FOUND => Err(kIOReturnNotFound),
+        _ => Err(kIOReturnError),
     }
 }
 
@@ -461,12 +477,15 @@ impl Drop for SMCConnection {
     }
 }
 
-fn str_to_u32(s: &str) -> u32 {
+fn key_str_to_u32(s: &str) -> Result<u32, kern_return_t> {
     let bytes = s.as_bytes();
-    ((bytes[0] as u32) << 24)
+    if bytes.len() != 4 {
+        return Err(kern_return::KERN_INVALID_ARGUMENT);
+    }
+    Ok(((bytes[0] as u32) << 24)
         | ((bytes[1] as u32) << 16)
         | ((bytes[2] as u32) << 8)
-        | (bytes[3] as u32)
+        | (bytes[3] as u32))
 }
 
 fn u32_to_bytes(val: u32) -> [u8; 4] {
@@ -587,6 +606,36 @@ mod tests {
         assert_eq!(
             val(b"si32", 4, &(-1234i32).to_le_bytes()).value(),
             Some(-1234.0)
+        );
+    }
+
+    #[test]
+    fn rejects_nonzero_smc_firmware_result_and_bad_key_lengths() {
+        let ok = SMCKeyData {
+            result: 0,
+            ..Default::default()
+        };
+        assert!(smc_output_result(ok).is_ok());
+
+        let missing = SMCKeyData {
+            result: SMC_KEY_NOT_FOUND,
+            ..Default::default()
+        };
+        assert_eq!(smc_output_result(missing).unwrap_err(), kIOReturnNotFound);
+
+        let unreadable = SMCKeyData {
+            result: 0x85,
+            ..Default::default()
+        };
+        assert_eq!(smc_output_result(unreadable).unwrap_err(), kIOReturnError);
+
+        assert_eq!(
+            key_str_to_u32("ABC").unwrap_err(),
+            kern_return::KERN_INVALID_ARGUMENT
+        );
+        assert_eq!(
+            key_str_to_u32("ABCDE").unwrap_err(),
+            kern_return::KERN_INVALID_ARGUMENT
         );
     }
 }
