@@ -171,8 +171,9 @@ impl FromStr for SMCType {
     }
 }
 
-/// Decode SMC fixed-point types (`fpXY` unsigned / `spXY` signed), where `Y`
-/// is the number of fractional bits. SMC fixed-point payloads are big-endian.
+/// Decode SMC fixed-point types (`fpXY` unsigned / `spXY` signed), where `X`
+/// and `Y` are hex integer and fractional bit counts summing to 16 (or 15
+/// plus the sign bit for `spXY`). SMC fixed-point payloads are big-endian.
 fn fixed_point_to_f32(data_type: &str, bytes: &[u8; 32]) -> Option<f32> {
     let mut chars = data_type.chars();
     let signed = match chars.next()? {
@@ -183,9 +184,13 @@ fn fixed_point_to_f32(data_type: &str, bytes: &[u8; 32]) -> Option<f32> {
     if chars.next()? != 'p' {
         return None;
     }
-    chars.next()?.to_digit(16)?;
+    let int_bits = chars.next()?.to_digit(16)?;
     let fraction_bits = chars.next()?.to_digit(16)?;
     if chars.next().is_some() {
+        return None;
+    }
+    let expected_bits = if signed { 15 } else { 16 };
+    if int_bits + fraction_bits != expected_bits {
         return None;
     }
     let raw = u16::from_be_bytes([bytes[0], bytes[1]]);
@@ -199,10 +204,10 @@ fn fixed_point_to_f32(data_type: &str, bytes: &[u8; 32]) -> Option<f32> {
 
 /// Integer SMC values are little-endian on Apple Silicon and big-endian on
 /// Intel Macs.
-fn int_from_bytes<const N: usize>(bytes: &[u8; 32]) -> u64 {
+fn int_from_bytes<const N: usize>(bytes: &[u8; 32], big_endian: bool) -> u64 {
     let mut buf = [0u8; N];
     buf.copy_from_slice(&bytes[..N]);
-    if cfg!(target_arch = "x86_64") {
+    if big_endian {
         buf.iter().fold(0, |acc, b| (acc << 8) | u64::from(*b))
     } else {
         buf.iter()
@@ -222,47 +227,70 @@ pub struct SMCVal {
 
 impl SMCVal {
     fn value(&self) -> Option<f32> {
+        self.value_with_int_order(cfg!(target_arch = "x86_64"))
+    }
+
+    fn value_with_int_order(&self, big_endian_ints: bool) -> Option<f32> {
         if self.data_size == 0 {
             return None;
         }
         let data_type = self.data_type_str()?;
-        match SMCType::from_str(data_type) {
-            Ok(SMCType::FLT) if self.data_size >= 4 => {
+        let val = match SMCType::from_str(data_type) {
+            Ok(SMCType::FLT) if self.data_size == 4 => {
                 let mut buf = [0u8; 4];
                 buf.copy_from_slice(&self.bytes[0..4]);
                 Some(f32::from_ne_bytes(buf))
             }
-            Ok(SMCType::UI8) => Some(f32::from(self.bytes[0])),
-            Ok(SMCType::SI8) => Some(f32::from(self.bytes[0] as i8)),
-            Ok(SMCType::UI16) if self.data_size >= 2 => {
-                Some(int_from_bytes::<2>(&self.bytes) as f32)
+            Ok(SMCType::UI8) if self.data_size == 1 => Some(f32::from(self.bytes[0])),
+            Ok(SMCType::SI8) if self.data_size == 1 => Some(f32::from(self.bytes[0] as i8)),
+            Ok(SMCType::UI16) if self.data_size == 2 => {
+                Some(int_from_bytes::<2>(&self.bytes, big_endian_ints) as f32)
             }
-            Ok(SMCType::SI16) if self.data_size >= 2 => {
-                Some(f32::from(int_from_bytes::<2>(&self.bytes) as u16 as i16))
+            Ok(SMCType::SI16) if self.data_size == 2 => {
+                Some(f32::from(
+                    int_from_bytes::<2>(&self.bytes, big_endian_ints) as u16 as i16,
+                ))
             }
-            Ok(SMCType::UI32) if self.data_size >= 4 => {
-                Some(int_from_bytes::<4>(&self.bytes) as f32)
+            Ok(SMCType::UI32) if self.data_size == 4 => {
+                Some(int_from_bytes::<4>(&self.bytes, big_endian_ints) as f32)
             }
-            Ok(SMCType::SI32) if self.data_size >= 4 => {
-                Some(int_from_bytes::<4>(&self.bytes) as u32 as i32 as f32)
+            Ok(SMCType::SI32) if self.data_size == 4 => {
+                Some(int_from_bytes::<4>(&self.bytes, big_endian_ints) as u32 as i32 as f32)
             }
             // 48.16 fixed point, native endianness
-            Ok(SMCType::IOFT) if self.data_size >= 8 => {
+            Ok(SMCType::IOFT) if self.data_size == 8 => {
                 let mut buf = [0u8; 8];
                 buf.copy_from_slice(&self.bytes[0..8]);
                 Some(u64::from_ne_bytes(buf) as f32 / 65536.0)
             }
             Ok(
-                SMCType::FLT
+                SMCType::FP2E
+                | SMCType::FP4C
+                | SMCType::FP5B
+                | SMCType::FP88
+                | SMCType::FPE2
+                | SMCType::SP4B
+                | SMCType::SP78,
+            )
+            | Err(()) => (self.data_size == 2)
+                .then(|| fixed_point_to_f32(data_type, &self.bytes))
+                .flatten(),
+            Ok(
+                SMCType::CH8
+                | SMCType::FDS
+                | SMCType::FLAG
+                | SMCType::HEX
+                | SMCType::FLT
+                | SMCType::UI8
+                | SMCType::SI8
                 | SMCType::UI16
                 | SMCType::SI16
                 | SMCType::UI32
                 | SMCType::SI32
                 | SMCType::IOFT,
             ) => None,
-            _ if self.data_size >= 2 => fixed_point_to_f32(data_type, &self.bytes),
-            _ => None,
-        }
+        };
+        val.filter(|v| v.is_finite())
     }
 
     fn data_type_str(&self) -> Option<&str> {
@@ -470,16 +498,28 @@ mod tests {
         assert_eq!(val(b"fpe2", 2, &[0x00, 0x10]).value(), Some(4.0));
         assert_eq!(val(b"sp96", 2, &[0xff, 0x80]).value(), Some(-2.0));
         assert_eq!(val(b"sp78", 1, &[0x1a]).value(), None);
+        assert_eq!(val(b"sp78", 4, &[0x1a, 0x80, 0, 0]).value(), None);
+        assert_eq!(val(b"fp00", 2, &[0x10, 0x00]).value(), None);
+        assert_eq!(val(b"spff", 2, &[0x10, 0x00]).value(), None);
+        assert_eq!(val(b"fp11", 2, &[0x10, 0x00]).value(), None);
     }
 
     #[test]
     fn decodes_float_ioft_and_rejects_missing_or_invalid_types() {
         assert_eq!(val(b"flt ", 4, &1.5f32.to_ne_bytes()).value(), Some(1.5));
         assert_eq!(val(b"flt ", 2, &[0, 0]).value(), None);
+        assert_eq!(val(b"flt ", 4, &f32::NAN.to_ne_bytes()).value(), None);
+        assert_eq!(val(b"flt ", 4, &f32::INFINITY.to_ne_bytes()).value(), None);
+        assert_eq!(
+            val(b"flt ", 4, &f32::NEG_INFINITY.to_ne_bytes()).value(),
+            None
+        );
         assert_eq!(
             val(b"ioft", 8, &(3u64 << 16 | 0x8000).to_ne_bytes()).value(),
             Some(3.5)
         );
+        assert_eq!(val(b"ioft", 4, &[0, 0, 0, 0]).value(), None);
+        assert_eq!(val(b"flag", 1, &[1]).value(), None);
         assert_eq!(val(b"\0\0\0\0", 0, &[]).value(), None);
         assert_eq!(val(b"\xff\xff\xff\xff", 4, &[1, 2, 3, 4]).value(), None);
     }
@@ -488,6 +528,51 @@ mod tests {
     fn decodes_eight_bit_integers() {
         assert_eq!(val(b"ui8 ", 1, &[200]).value(), Some(200.0));
         assert_eq!(val(b"si8 ", 1, &[0xf6]).value(), Some(-10.0));
+        assert_eq!(val(b"ui8 ", 2, &[200, 0]).value(), None);
+        assert_eq!(val(b"si8 ", 2, &[0xf6, 0]).value(), None);
+    }
+
+    #[test]
+    fn decodes_integers_in_both_endiannesses() {
+        // Apple Silicon little-endian
+        assert_eq!(
+            val(b"ui16", 2, &[0x89, 0x11]).value_with_int_order(false),
+            Some(4489.0)
+        );
+        assert_eq!(
+            val(b"si16", 2, &[0xc5, 0xff]).value_with_int_order(false),
+            Some(-59.0)
+        );
+        assert_eq!(
+            val(b"ui32", 4, &70_000u32.to_le_bytes()).value_with_int_order(false),
+            Some(70_000.0)
+        );
+        assert_eq!(
+            val(b"si32", 4, &(-1234i32).to_le_bytes()).value_with_int_order(false),
+            Some(-1234.0)
+        );
+
+        // Intel big-endian
+        assert_eq!(
+            val(b"ui16", 2, &[0x11, 0x89]).value_with_int_order(true),
+            Some(4489.0)
+        );
+        assert_eq!(
+            val(b"si16", 2, &[0xff, 0xc5]).value_with_int_order(true),
+            Some(-59.0)
+        );
+        assert_eq!(
+            val(b"ui32", 4, &70_000u32.to_be_bytes()).value_with_int_order(true),
+            Some(70_000.0)
+        );
+        assert_eq!(
+            val(b"si32", 4, &(-1234i32).to_be_bytes()).value_with_int_order(true),
+            Some(-1234.0)
+        );
+        assert_eq!(
+            val(b"ui16", 4, &[0x89, 0x11, 0, 0]).value_with_int_order(false),
+            None
+        );
     }
 
     #[cfg(target_arch = "aarch64")]
