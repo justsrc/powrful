@@ -22,6 +22,7 @@ status:
   to_full: 充滿
   to_empty: 電量耗盡
   fully_charged: 已充滿
+  calculating: 計算中…
   battery_in: 電池輸入
   power_loss: 耗損
   screen_power: 螢幕

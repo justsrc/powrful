@@ -29,6 +29,37 @@ const data = asyncComputed(
   isLoading,
 )
 
+async function deleteHistory() {
+  const targetId = props.id
+  try {
+    const result = await commands.deleteHistoryById(targetId)
+    if (result.status === 'error') {
+      logerror(result.error)
+      return
+    }
+    if (selectedItem.value?.id === targetId)
+      selectedItem.value = null
+    history.update()
+  }
+  catch (err) {
+    logerror(String(err))
+  }
+}
+
+const durationText = computed(() => {
+  if (!Number.isFinite(props.chargingTime) || props.chargingTime <= 0)
+    return '—'
+
+  const duration = intervalToDuration({
+    start: props.timestamp * 1000,
+    end: props.timestamp * 1000 + props.chargingTime * 1000,
+  })
+  return formatDuration(duration, {
+    format: props.chargingTime < 60 ? ['seconds'] : ['hours', 'minutes'],
+    locale: shortEnDistanceLocale,
+  }) || '—'
+})
+
 async function exportData() {
   const path = await save({
     title: 'Export Data',
@@ -84,11 +115,7 @@ async function exportData() {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 class="text-red-500 focus:text-red-500 focus:bg-red-500/10"
-                @click="() => {
-                  commands.deleteHistoryById(id)
-                  selectedItem = null
-                  history.update()
-                }"
+                @click="deleteHistory"
               >
                 <Trash2 />
                 Delete
@@ -103,14 +130,7 @@ async function exportData() {
             Duration
           </div>
           <div class="text-2xl font-bold">
-            {{ formatDuration(
-              intervalToDuration({
-                start: timestamp * 1000,
-                end: timestamp * 1000 + chargingTime * 1000,
-              }),
-              { format: ['hours', 'minutes'], locale: shortEnDistanceLocale },
-            )
-            }}
+            {{ durationText }}
           </div>
           <div class="text-xs text-muted-foreground">
             {{ format(timestamp * 1000, 'yyyy-MM-dd HH:mm') }}
@@ -132,7 +152,11 @@ async function exportData() {
             Charging rate
           </div>
           <div class="text-2xl font-bold">
-            {{ ((endLevel - fromLevel) / chargingTime * 60).toFixed(2) }}%/min
+            {{
+              chargingTime > 0
+                ? `${((endLevel - fromLevel) / chargingTime * 60).toFixed(2)}%/min`
+                : '—'
+            }}
           </div>
           <div class="text-xs text-muted-foreground">
             Avg Temp: {{ data.avg.temperature.toFixed(1) }}°C

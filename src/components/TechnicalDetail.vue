@@ -31,7 +31,7 @@ const currentCapacity = computed(() => {
       </CardHeader>
       <CardContent>
         <div v-if="!power.isLoading" class="text-2xl font-bold">
-          {{ power.temperature.toFixed(1) }}°C
+          {{ Number.isFinite(power.temperature) && (hasMaxCapacity || power.temperature !== 0) ? `${power.temperature.toFixed(1)}°C` : '—' }}
         </div>
         <Skeleton v-else class="w-12 h-8" />
         <p class="text-xs text-muted-foreground">
@@ -65,7 +65,7 @@ const currentCapacity = computed(() => {
       </CardHeader>
       <CardContent>
         <div v-if="!power.isLoading" class="text-2xl font-bold">
-          {{ power.cycleCount }} {{ $t('times') }}
+          {{ hasMaxCapacity && Number.isFinite(power.cycleCount) ? `${power.cycleCount} ${$t('times')}` : '—' }}
         </div>
         <Skeleton v-else class="w-12 h-8" />
         <p class="text-xs text-muted-foreground">

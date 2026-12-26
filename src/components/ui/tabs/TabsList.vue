@@ -39,8 +39,14 @@ function updateIndicator() {
   }
 }
 
+let observer: MutationObserver | undefined
+
 onMounted(() => {
-  const observer = new MutationObserver(async (mutations) => {
+  const el = t.value?.$el as HTMLDivElement | undefined
+  if (!el)
+    return
+
+  observer = new MutationObserver(async (mutations) => {
     for (const m of mutations) {
       if (m.type === 'attributes' && m.attributeName === 'data-state') {
         updateIndicator()
@@ -50,14 +56,14 @@ onMounted(() => {
 
   updateIndicator()
 
-  observer.observe(t.value?.$el as HTMLDivElement, {
+  observer.observe(el, {
     childList: true,
     subtree: true,
     attributes: true,
   })
-
-  return () => observer.disconnect()
 })
+
+onUnmounted(() => observer?.disconnect())
 </script>
 
 <template>
