@@ -29,6 +29,23 @@ const data = asyncComputed(
   isLoading,
 )
 
+async function deleteHistory() {
+  const targetId = props.id
+  try {
+    const result = await commands.deleteHistoryById(targetId)
+    if (result.status === 'error') {
+      logerror(result.error)
+      return
+    }
+    if (selectedItem.value?.id === targetId)
+      selectedItem.value = null
+    history.update()
+  }
+  catch (err) {
+    logerror(String(err))
+  }
+}
+
 async function exportData() {
   const path = await save({
     title: 'Export Data',
@@ -84,15 +101,7 @@ async function exportData() {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 class="text-red-500 focus:text-red-500 focus:bg-red-500/10"
-                @click="async () => {
-                  const result = await commands.deleteHistoryById(id)
-                  if (result.status === 'error') {
-                    logerror(result.error)
-                    return
-                  }
-                  selectedItem = null
-                  history.update()
-                }"
+                @click="deleteHistory"
               >
                 <Trash2 />
                 Delete
