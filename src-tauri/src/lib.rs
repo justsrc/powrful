@@ -212,9 +212,19 @@ pub fn create_specta() -> tauri_specta::Builder {
     builder
 }
 
+fn parse_hide_on_startup(value: Option<serde_json::Value>) -> bool {
+    value
+        .and_then(|v| serde_json::from_value::<bool>(v).ok())
+        .unwrap_or(false)
+}
+
+fn should_hide_on_startup<R: Runtime>(app: &AppHandle<R>) -> bool {
+    parse_hide_on_startup(app.pinia().get("preference", "hideOnStartup"))
+}
+
 pub fn run() {
     let specta = create_specta();
-    let app = tauri::Builder::default()
+    let mut app = tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -249,12 +259,7 @@ pub fn run() {
 
             // Main starts hidden in tauri.conf.json so accessory-only startups do
             // not flash a window before `hideOnStartup` is read.
-            let hide_on_startup = app
-                .app_handle()
-                .pinia()
-                .try_get::<bool>("preference", "hideOnStartup")
-                .unwrap_or(false);
-            if hide_on_startup {
+            if should_hide_on_startup(app.app_handle()) {
                 hide_main_window(app.app_handle());
             } else {
                 show_main_window(app.app_handle());
@@ -264,6 +269,12 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while running tauri application");
+
+    // Apply Accessory policy before `app.run` so tao initializes with it in
+    // `applicationDidFinishLaunching` rather than switching after setup.
+    if should_hide_on_startup(app.handle()) {
+        app.set_activation_policy(ActivationPolicy::Accessory);
+    }
 
     app.run(|app, event| match event {
         // prevent app from exiting when all windows are closed
@@ -290,5 +301,22 @@ fn handle_window_event(window: &Window, event: &WindowEvent) {
             }
             _ => (),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::parse_hide_on_startup;
+
+    #[test]
+    fn parse_hide_on_startup_defaults_to_false_on_missing_or_invalid_values() {
+        assert!(!parse_hide_on_startup(None));
+        assert!(!parse_hide_on_startup(Some(json!(false))));
+        assert!(!parse_hide_on_startup(Some(json!(null))));
+        assert!(!parse_hide_on_startup(Some(json!("true"))));
+        assert!(!parse_hide_on_startup(Some(json!(1))));
+        assert!(parse_hide_on_startup(Some(json!(true))));
     }
 }
