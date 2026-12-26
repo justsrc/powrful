@@ -8,14 +8,19 @@ use tauri_plugin_nspopover::{AppExt, WindowExt as _};
 use tauri_plugin_pinia::ManagerExt;
 use tauri_specta::Event;
 
-use crate::{event::PowerUpdatedEvent, ext::WebviewWindowExt, show_main_window, util::log_err};
+use crate::{
+    event::PowerUpdatedEvent, ext::WebviewWindowExt, open_settings_window, show_main_window,
+    util::log_err,
+};
 
 pub fn setup_tray_icon<R: Runtime>(app: &impl Manager<R>) -> tauri::Result<()> {
     let show = MenuItemBuilder::new("Show Window").build(app)?;
+    let settings = MenuItemBuilder::new("Settings").build(app)?;
     let quit = MenuItemBuilder::new("Quit").build(app)?;
 
     let menu = MenuBuilder::new(app)
         .item(&show)
+        .item(&settings)
         .separator()
         .item(&quit)
         .build()?;
@@ -43,6 +48,7 @@ pub fn setup_tray_icon<R: Runtime>(app: &impl Manager<R>) -> tauri::Result<()> {
 
     tray_icon.on_menu_event(move |app, event| match event.id() {
         val if val == show.id() => show_main_window(app),
+        val if val == settings.id() => open_settings_window(app),
         val if val == quit.id() => {
             log_err(app.pinia().save_all_now(), "save preferences");
             app.exit(0);
