@@ -11,13 +11,24 @@ pub struct UnsafeWindowHandle(pub *mut std::ffi::c_void);
 unsafe impl Send for UnsafeWindowHandle {}
 unsafe impl Sync for UnsafeWindowHandle {}
 
+/// Log a failed fallible call instead of panicking on it.
+pub fn log_err<T, E: std::fmt::Display>(result: Result<T, E>, what: &str) {
+    if let Err(error) = result {
+        log::error!("failed to {what}: {error}");
+    }
+}
+
 pub fn position_traffic_lights(ns_window_handle: UnsafeWindowHandle, x: f64, y: f64) {
     use cocoa::{
-        appkit::{NSView, NSWindow, NSWindowButton},
+        appkit::{NSView, NSWindow, NSWindowButton, NSWindowTitleVisibility},
         foundation::NSRect,
     };
     let ns_window = ns_window_handle.0 as cocoa::base::id;
     unsafe {
+        // NSWindowTitleHidden: tauri.conf.json's `hiddenTitle` is ignored
+        // in Overlay titlebar mode on macOS 27 and would overlap `TitleBar.vue`.
+        ns_window.setTitleVisibility_(NSWindowTitleVisibility::NSWindowTitleHidden);
+
         let close = ns_window.standardWindowButton_(NSWindowButton::NSWindowCloseButton);
         let miniaturize =
             ns_window.standardWindowButton_(NSWindowButton::NSWindowMiniaturizeButton);

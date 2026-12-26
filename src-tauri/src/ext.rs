@@ -5,18 +5,16 @@ pub trait WebviewWindowExt<R: Runtime>: Manager<R> + Sized {
         if let Some(window) = self.get_webview_window(label) {
             Ok((window, false))
         } else {
-            WebviewWindowBuilder::from_config(
-                self,
-                self.config()
-                    .app
-                    .windows
-                    .iter()
-                    .find(|w| w.label == label)
-                    .unwrap(),
-            )
-            .unwrap()
-            .build()
-            .map(|window| (window, true))
+            let config = self
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == label)
+                .ok_or(tauri::Error::WindowNotFound)?;
+            WebviewWindowBuilder::from_config(self, config)?
+                .build()
+                .map(|window| (window, true))
         }
     }
 
@@ -30,7 +28,13 @@ pub trait WebviewWindowExt<R: Runtime>: Manager<R> + Sized {
 
     #[allow(dead_code)]
     fn settings_window(&self) -> Option<WebviewWindow<R>> {
-        self.get_or_create_window("settings").ok().map(|v| v.0)
+        match self.get_or_create_window("settings") {
+            Ok((window, _)) => Some(window),
+            Err(error) => {
+                log::error!("failed to open settings window: {error}");
+                None
+            }
+        }
     }
 }
 
