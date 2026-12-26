@@ -11,10 +11,12 @@ use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark,
     NSAppearanceNameVibrantLight, NSWindow,
 };
+use objc2_foundation::MainThreadMarker;
 #[cfg(debug_assertions)]
 use specta_typescript::{BigIntExportBehavior, Typescript};
 use sqlx::{Pool, Sqlite};
 use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent, Runtime, State, Window, WindowEvent};
+use tauri_plugin_nspopover::AppExt as _;
 use tauri_specta::{collect_commands, collect_events};
 use tpower::ffi::InterfaceType;
 use tray_icon::setup_tray_icon;
@@ -102,24 +104,44 @@ fn get_mac_name() -> Option<String> {
     tpower::util::get_mac_name()
 }
 
-#[tauri::command]
-#[specta::specta]
-fn switch_theme(theme: Theme, app: AppHandle) {
-    let apprence = match theme {
+fn apply_native_theme<R: Runtime>(app: &AppHandle<R>, theme: &Theme) {
+    let appearance = match theme {
         Theme::Light => NSAppearance::appearanceNamed(unsafe { NSAppearanceNameVibrantLight }),
         Theme::Dark => NSAppearance::appearanceNamed(unsafe { NSAppearanceNameVibrantDark }),
         Theme::System => None,
     };
-    app.webview_windows()
-        .values()
-        .for_each(|w| match w.ns_window() {
+    for window in app.webview_windows().values() {
+        match window.ns_window() {
             Ok(ns_window) => unsafe {
-                if let Some(w) = (ns_window as *mut NSWindow).as_ref() {
-                    w.setAppearance(apprence.as_deref())
+                if let Some(ns_window) = (ns_window as *mut NSWindow).as_ref() {
+                    ns_window.setAppearance(appearance.as_deref());
                 }
             },
             Err(error) => log::warn!("failed to apply window theme: {error}"),
-        });
+        }
+    }
+    // The tray popover moves its content view into NSPopover and hides the
+    // backing WebviewWindow, so NSPopover appearance must be updated directly.
+    if app.tray_by_id("main").is_some() {
+        let popover = app.ns_popover();
+        unsafe {
+            popover.setAppearance(appearance.as_deref());
+        }
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+fn switch_theme(theme: Theme, app: AppHandle) {
+    if MainThreadMarker::new().is_some() {
+        apply_native_theme(&app, &theme);
+    } else {
+        let app_handle = app.clone();
+        log_err(
+            app.run_on_main_thread(move || apply_native_theme(&app_handle, &theme)),
+            "schedule theme update on main thread",
+        );
+    }
 }
 
 #[tauri::command]
