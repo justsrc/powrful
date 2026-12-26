@@ -243,7 +243,9 @@ function SettingsSection(props: SettingsSectionProps) {
         :description="$t('settings.hide_on_startup_desc')"
         :icon="EyeOff"
       >
+        <Skeleton v-if="loading" class="w-9 h-5 rounded-full" />
         <Switch
+          v-else
           id="hide-on-startup"
           v-model:checked="preference.hideOnStartup"
           class="data-[state=checked]:bg-blue-500"
