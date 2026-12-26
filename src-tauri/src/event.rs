@@ -3,7 +3,7 @@ use specta::Type;
 use tauri_specta::Event;
 use tpower::ffi::{Action, InterfaceType};
 
-#[derive(Serialize, Deserialize, Debug, Clone, Type)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum Theme {
     Light,
@@ -37,7 +37,7 @@ impl<'de> Deserialize<'de> for StatusBarItem {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Event, Type)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Event, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum PreferenceEvent {
     Theme(Theme),
@@ -66,7 +66,7 @@ pub struct WindowLoadedEvent;
 
 #[cfg(test)]
 mod tests {
-    use super::StatusBarItem;
+    use super::{PreferenceEvent, StatusBarItem};
 
     #[test]
     fn unknown_status_bar_item_falls_back_to_system() {
@@ -78,5 +78,18 @@ mod tests {
             serde_json::from_str::<StatusBarItem>("\"none\"").unwrap(),
             StatusBarItem::System
         );
+    }
+
+    #[test]
+    fn hide_on_startup_event_round_trips_camel_case() {
+        for enabled in [false, true] {
+            let event = PreferenceEvent::HideOnStartup(enabled);
+            let json = serde_json::to_string(&event).unwrap();
+            assert_eq!(json, format!("{{\"hideOnStartup\":{enabled}}}"));
+            assert_eq!(
+                serde_json::from_str::<PreferenceEvent>(&json).unwrap(),
+                event
+            );
+        }
     }
 }
