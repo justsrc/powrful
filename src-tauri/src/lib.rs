@@ -222,6 +222,10 @@ fn should_hide_on_startup<R: Runtime>(app: &AppHandle<R>) -> bool {
     parse_hide_on_startup(app.pinia().get("preference", "hideOnStartup"))
 }
 
+const fn should_prevent_exit(code: Option<i32>) -> bool {
+    code.is_none()
+}
+
 pub fn run() {
     let specta = create_specta();
     let mut app = tauri::Builder::default()
@@ -277,8 +281,8 @@ pub fn run() {
     }
 
     app.run(|app, event| match event {
-        // prevent app from exiting when all windows are closed
-        RunEvent::ExitRequested { api, .. } => {
+        // Prevent exit when all windows close, while allowing explicit `app.exit(...)`.
+        RunEvent::ExitRequested { code, api, .. } if should_prevent_exit(code) => {
             api.prevent_exit();
         }
         RunEvent::Reopen {
@@ -308,7 +312,7 @@ fn handle_window_event(window: &Window, event: &WindowEvent) {
 mod tests {
     use serde_json::json;
 
-    use super::parse_hide_on_startup;
+    use super::{parse_hide_on_startup, should_prevent_exit};
 
     #[test]
     fn parse_hide_on_startup_defaults_to_false_on_missing_or_invalid_values() {
@@ -318,5 +322,12 @@ mod tests {
         assert!(!parse_hide_on_startup(Some(json!("true"))));
         assert!(!parse_hide_on_startup(Some(json!(1))));
         assert!(parse_hide_on_startup(Some(json!(true))));
+    }
+
+    #[test]
+    fn should_prevent_exit_only_when_no_exit_code_is_provided() {
+        assert!(should_prevent_exit(None));
+        assert!(!should_prevent_exit(Some(0)));
+        assert!(!should_prevent_exit(Some(1)));
     }
 }
