@@ -17,7 +17,7 @@ export interface SanitizablePreferences {
 export function sanitizePreferences(prefs: SanitizablePreferences): void {
   if (!VALID_STATUS_BAR_ITEMS.includes(prefs.statusBarItem))
     prefs.statusBarItem = 'system'
-  if (!(Number.isFinite(prefs.updateInterval)
+  if (!(Number.isInteger(prefs.updateInterval)
     && prefs.updateInterval >= MIN_UPDATE_INTERVAL
     && prefs.updateInterval <= MAX_UPDATE_INTERVAL)) {
     prefs.updateInterval = DEFAULT_UPDATE_INTERVAL

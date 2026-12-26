@@ -205,6 +205,7 @@ function SettingsSection(props: SettingsSectionProps) {
           v-model="preference.updateInterval"
           :format-options="{
             useGrouping: false,
+            maximumFractionDigits: 0,
             style: 'unit',
             unit: 'millisecond',
             unitDisplay: 'short',
