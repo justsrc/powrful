@@ -122,14 +122,22 @@ events.deviceEvent.listen(({ payload }) => {
 const tab = useTab()
 
 const emptyPower = {} as NormalizedResource
+const emptyRemote: RawPowerData = {
+  data: emptyPower,
+  statistics: [],
+}
+const emptyRemoteRaw: RemotePowerData = {
+  data: emptyPower,
+  statistics: [],
+  name: '',
+  offline: true,
+  interface: new Set(),
+}
 
 const currentPower = computed<RawPowerData>(() => {
   if (tab.value === 'local')
     return power.local
-  return power.remote[tab.value] ?? {
-    data: emptyPower,
-    statistics: [],
-  }
+  return power.remote[tab.value] ?? emptyRemote
 })
 
 export function usePower() {
@@ -156,7 +164,7 @@ export function usePowerRaw() {
   >(() => {
     const isLocal = tab.value === 'local'
     return {
-      ...isLocal ? currentPower.value : power.remote[tab.value],
+      ...isLocal ? currentPower.value : (power.remote[tab.value] ?? emptyRemoteRaw),
       isLocal,
     } as any
   })
