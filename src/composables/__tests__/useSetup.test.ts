@@ -48,6 +48,7 @@ vi.mock('@vueuse/core', () => ({
 
 vi.mock('@/stores/preference', () => ({
   usePreference: () => mockState.preference,
+  startPreference: () => mockState.preference.$tauri.start(),
 }))
 
 vi.mock('@/bindings', () => ({

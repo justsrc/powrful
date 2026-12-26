@@ -27,12 +27,37 @@ export const usePreference = defineStore('preference', () => {
   },
 })
 
+const startPromises = new WeakMap<object, Promise<void>>()
+
+/**
+ * Start the Pinia Tauri store once per store instance so concurrent callers wait
+ * for hydration and sanitization before reading or watching state.
+ */
+export function startPreference(preference = usePreference()): Promise<void> {
+  const existing = startPromises.get(preference)
+  if (existing)
+    return existing
+
+  const pending = preference.$tauri.start()
+    .then(() => {
+      sanitizePreferences(preference)
+    })
+    .catch((error) => {
+      startPromises.delete(preference)
+      throw error
+    })
+
+  startPromises.set(preference, pending)
+  return pending
+}
+
 export function usePreferenceAsync() {
   const preference = usePreference()
   const isLoading = ref(true)
-  preference.$tauri.start().then(() => {
-    sanitizePreferences(preference)
-    isLoading.value = false
-  })
+  startPreference(preference)
+    .catch(() => {})
+    .finally(() => {
+      isLoading.value = false
+    })
   return { preference, isLoading }
 }
