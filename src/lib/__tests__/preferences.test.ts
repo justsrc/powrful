@@ -37,11 +37,34 @@ describe('sanitizePreferences', () => {
       const prefs = {
         statusBarItem: 'screen' as StatusBarItem,
         updateInterval: interval,
+        animationsEnabled: true,
+        statusBarShowCharging: false,
+        hideOnStartup: true,
       }
       const repaired = sanitizePreferences(prefs)
       expect(prefs.statusBarItem).toBe('screen')
       expect(prefs.updateInterval).toBe(interval)
+      expect(prefs.hideOnStartup).toBe(true)
       expect(repaired).toEqual({})
     }
+  })
+
+  it('resets non-boolean startup and display flags to defaults', () => {
+    const prefs = {
+      statusBarItem: 'system' as StatusBarItem,
+      updateInterval: DEFAULT_UPDATE_INTERVAL,
+      animationsEnabled: 'yes' as unknown as boolean,
+      statusBarShowCharging: 1 as unknown as boolean,
+      hideOnStartup: 'true' as unknown as boolean,
+    }
+    const repaired = sanitizePreferences(prefs)
+    expect(prefs.animationsEnabled).toBe(true)
+    expect(prefs.statusBarShowCharging).toBe(true)
+    expect(prefs.hideOnStartup).toBe(false)
+    expect(repaired).toEqual({
+      animationsEnabled: true,
+      statusBarShowCharging: true,
+      hideOnStartup: false,
+    })
   })
 })
