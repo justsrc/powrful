@@ -1,14 +1,15 @@
 use std::process;
 
+use objc2_app_kit::{NSFont, NSFontWeightRegular};
 use tauri::{
-    menu::{MenuBuilder, MenuItemBuilder},
-    tray::{MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Manager, Runtime,
+    menu::{Menu, MenuBuilder, MenuItemBuilder},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Manager, Runtime,
 };
 use tauri_plugin_nspopover::{AppExt, WindowExt as _};
 use tauri_specta::Event;
 
-use crate::{event::PowerUpdatedEvent, ext::WebviewWindowExt, util::log_err};
+use crate::{event::PowerUpdatedEvent, ext::WebviewWindowExt, show_main_window, util::log_err};
 
 pub fn setup_tray_icon<R: Runtime>(app: &impl Manager<R>) -> tauri::Result<()> {
     let show = MenuItemBuilder::new("Show Window").build(app)?;
@@ -20,18 +21,31 @@ pub fn setup_tray_icon<R: Runtime>(app: &impl Manager<R>) -> tauri::Result<()> {
         .item(&quit)
         .build()?;
 
+    // Keep the menu detached from NSStatusItem so AppKit does not swallow left
+    // clicks on macOS 27 before TrayIconEvent::Click can toggle the popover.
+    let menu_for_right_click = menu;
+    let initial_title = PowerUpdatedEvent::new(0.0).0;
+
     let tray_icon = TrayIconBuilder::with_id("main")
-        .title("0 w")
+        .title(&initial_title)
         .menu_on_left_click(false)
-        .menu(&menu)
         .build(app)?;
 
-    tray_icon.on_menu_event(move |tray_handle, event| match event.id() {
-        val if val == show.id() => {
-            crate::show_main_window(tray_handle.app_handle());
-        }
+    // Initialize NSPopover state anchored to the status bar button before
+    // registering click handlers.
+    app.popover_window()
+        .ok_or(tauri::Error::WindowNotFound)?
+        .to_popover();
+
+    set_monospaced_status_bar_font(app.app_handle());
+    // Re-sync TrayTarget dimensions after switching the button font so hit
+    // testing matches the monospaced width before the first telemetry tick.
+    log_err(tray_icon.set_title(Some(initial_title)), "set tray title");
+
+    tray_icon.on_menu_event(move |app, event| match event.id() {
+        val if val == show.id() => show_main_window(app),
         val if val == quit.id() => {
-            tray_handle.app_handle().cleanup_before_exit();
+            app.cleanup_before_exit();
             process::exit(0);
         }
         _ => {}
@@ -39,30 +53,67 @@ pub fn setup_tray_icon<R: Runtime>(app: &impl Manager<R>) -> tauri::Result<()> {
 
     tray_icon.on_tray_icon_event(move |tray_handle, event| {
         tauri_plugin_positioner::on_tray_event(tray_handle.app_handle(), &event);
-        if let TrayIconEvent::Click {
-            button_state: MouseButtonState::Up,
-            ..
-        } = event
-        {
-            let handle = tray_handle.app_handle();
-            if handle.is_popover_shown() {
-                handle.hide_popover();
-            } else {
-                handle.show_popover();
+        match event {
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } => {
+                let handle = tray_handle.app_handle();
+                if handle.is_popover_shown() {
+                    handle.hide_popover();
+                } else {
+                    handle.show_popover();
+                }
             }
+            TrayIconEvent::Click {
+                button: MouseButton::Right,
+                button_state: MouseButtonState::Down,
+                ..
+            } => {
+                let handle = tray_handle.app_handle();
+                if handle.is_popover_shown() {
+                    handle.hide_popover();
+                }
+                if let Err(error) = tray_handle.set_menu(Some(menu_for_right_click.clone())) {
+                    log::error!("failed to attach tray menu: {error}");
+                    return;
+                }
+                let button = handle.ns_statusbar_button();
+                // SAFETY: `on_tray_icon_event` runs on the AppKit main thread and
+                // the right-click menu was just attached to this status item.
+                unsafe { button.performClick(None) };
+                log_err(
+                    tray_handle.set_menu(None::<Menu<R>>),
+                    "detach tray menu after right click",
+                );
+            }
+            _ => {}
         }
     });
 
     PowerUpdatedEvent::listen(app.app_handle(), move |event| {
         log_err(
             tray_icon.set_title(Some(event.payload.0)),
-            "set tray icon title",
+            "update tray title",
         );
     });
 
-    app.popover_window()
-        .ok_or(tauri::Error::WindowNotFound)?
-        .to_popover();
-
     Ok(())
+}
+
+/// Switch the status item's `NSStatusBarButton` to the monospaced-digit menu
+/// bar font so digit changes do not shift the menu bar item width.
+fn set_monospaced_status_bar_font<R: Runtime>(app: &AppHandle<R>) {
+    let button = app.ns_statusbar_button();
+    // SAFETY: `setup_tray_icon` runs on the AppKit main thread after `to_popover()`
+    // anchors the status item button, and `NSFont`/`NSControl` calls are valid there.
+    unsafe {
+        let menu_font = NSFont::menuBarFontOfSize(0.0);
+        let font = NSFont::monospacedDigitSystemFontOfSize_weight(
+            menu_font.pointSize(),
+            NSFontWeightRegular,
+        );
+        button.setFont(Some(&font));
+    }
 }
