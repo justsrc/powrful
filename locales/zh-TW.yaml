@@ -54,9 +54,9 @@ settings:
   animations_desc: 顯示功率變化的平滑過渡效果
   update_and_monitoring: 更新與監控
   update_frequency: 更新頻率
-  update_frequency_desc: 電力資料刷新頻率
-  background_monitoring: 後台監控
-  background_monitoring_desc: 在後台運行 App
+  update_frequency_desc: 電力資料更新頻率
+  background_monitoring: 背景監控
+  background_monitoring_desc: 在背景執行 App
   status_bar: 選單列
   status_bar_desc: 選單列中顯示的資訊類型
   system_total: 系統總功耗
@@ -66,8 +66,8 @@ settings:
   show_charging_power_desc: 充電時顯示充電功率而非系統功率
   about: 關於
   version: 版本
-  build: 構建
-  license: 許可協議
+  build: 建置
+  license: 授權條款
   author: 作者
 
 time:
