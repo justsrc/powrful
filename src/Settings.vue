@@ -21,10 +21,11 @@ import { Switch } from '@/components/ui/switch'
 import { open } from '@tauri-apps/plugin-shell'
 import { Activity, BadgeInfo, BatteryCharging, CircleDashed, ExternalLink, Eye, Gauge, Languages, Moon, Palette, RotateCw, Sun, SunMoon, Wallet } from 'lucide-vue-next'
 import { storeToRefs } from 'pinia'
-import { h, ref, watch } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import { version } from '../package.json'
 import { events } from './bindings'
 import { Skeleton } from './components/ui/skeleton'
+import { matchSupportedLocale } from './lib/locale'
 import { usePreference } from './stores/preference'
 
 const commitHash = __COMMIT_HASH__
@@ -48,6 +49,18 @@ preference.$tauri.start().then(async () => {
   }
 
   loading.value = false
+})
+
+const selectedLanguage = computed({
+  get: () => {
+    const raw = preference.language?.trim()
+    if (!raw || raw.toLowerCase() === 'auto')
+      return 'auto'
+    return matchSupportedLocale(raw) ?? 'auto'
+  },
+  set: (value: string) => {
+    preference.language = value
+  },
 })
 
 interface SettingsItemProps {
@@ -135,12 +148,15 @@ function SettingsSection(props: SettingsSectionProps) {
         :description="$t('settings.language_desc')"
         :icon="Languages"
       >
-        <Select v-model="preference.language" default-value="en">
+        <Select v-model="selectedLanguage" default-value="auto">
           <SelectTrigger class="w-[120px]">
             <SelectValue placeholder="Select a language" />
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
+              <SelectItem value="auto">
+                {{ $t('settings.auto') }}
+              </SelectItem>
               <SelectItem value="en">
                 English
               </SelectItem>
