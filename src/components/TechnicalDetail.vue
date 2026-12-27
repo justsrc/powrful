@@ -76,7 +76,7 @@ const currentCapacity = computed(() => {
     <Card>
       <CardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle class="text-sm font-medium">
-          Energy
+          {{ $t('energy') }}
         </CardTitle>
         <CloudLightning class="h-4 w-4 text-muted-foreground" />
       </CardHeader>
@@ -86,7 +86,7 @@ const currentCapacity = computed(() => {
         </div>
         <Skeleton v-else class="w-12 h-8" />
         <p class="flex gap-2 text-xs text-muted-foreground">
-          Max Capacity: <span v-if="!power.isLoading">{{
+          {{ $t('max_capacity') }}: <span v-if="!power.isLoading">{{
             hasMaxCapacity ? `${power.maxCapacity}mAh` : '—'
           }}</span>
           <Skeleton v-else class="w-12 h-4" />

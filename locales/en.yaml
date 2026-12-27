@@ -10,6 +10,7 @@ cycle_count: Cycle Count
 cycle_count_desc: Total number of cycles
 energy: Energy
 designed_capacity: Designed Capacity
+max_capacity: Max Capacity
 times: times
 
 status:
