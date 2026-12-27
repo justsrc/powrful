@@ -17,6 +17,7 @@ use specta_typescript::{BigIntExportBehavior, Typescript};
 use sqlx::{Pool, Sqlite};
 use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent, Runtime, State, Window, WindowEvent};
 use tauri_plugin_nspopover::AppExt as _;
+use tauri_plugin_pinia::ManagerExt;
 use tauri_specta::{collect_commands, collect_events};
 use tpower::ffi::InterfaceType;
 use tray_icon::setup_tray_icon;
@@ -211,9 +212,19 @@ pub fn create_specta() -> tauri_specta::Builder {
     builder
 }
 
+fn parse_hide_on_startup(value: Option<serde_json::Value>) -> bool {
+    value
+        .and_then(|v| serde_json::from_value::<bool>(v).ok())
+        .unwrap_or(false)
+}
+
+fn should_hide_on_startup<R: Runtime>(app: &AppHandle<R>) -> bool {
+    parse_hide_on_startup(app.pinia().get("preference", "hideOnStartup"))
+}
+
 pub fn run() {
     let specta = create_specta();
-    let app = tauri::Builder::default()
+    let mut app = tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -246,10 +257,24 @@ pub fn run() {
                 setup_traffic_light_positioner(main);
             }
 
+            // Main starts hidden in tauri.conf.json so accessory-only startups do
+            // not flash a window before `hideOnStartup` is read.
+            if should_hide_on_startup(app.app_handle()) {
+                hide_main_window(app.app_handle());
+            } else {
+                show_main_window(app.app_handle());
+            }
+
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("error while running tauri application");
+
+    // Apply Accessory policy before `app.run` so tao initializes with it in
+    // `applicationDidFinishLaunching` rather than switching after setup.
+    if should_hide_on_startup(app.handle()) {
+        app.set_activation_policy(ActivationPolicy::Accessory);
+    }
 
     app.run(|app, event| match event {
         // prevent app from exiting when all windows are closed
@@ -276,5 +301,22 @@ fn handle_window_event(window: &Window, event: &WindowEvent) {
             }
             _ => (),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::parse_hide_on_startup;
+
+    #[test]
+    fn parse_hide_on_startup_defaults_to_false_on_missing_or_invalid_values() {
+        assert!(!parse_hide_on_startup(None));
+        assert!(!parse_hide_on_startup(Some(json!(false))));
+        assert!(!parse_hide_on_startup(Some(json!(null))));
+        assert!(!parse_hide_on_startup(Some(json!("true"))));
+        assert!(!parse_hide_on_startup(Some(json!(1))));
+        assert!(parse_hide_on_startup(Some(json!(true))));
     }
 }

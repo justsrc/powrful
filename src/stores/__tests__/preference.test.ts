@@ -81,6 +81,7 @@ describe('startPreference', () => {
       Object.assign(preference, {
         statusBarItem: 'screen',
         updateInterval: 2000,
+        hideOnStartup: true,
       })
     })
 
@@ -90,6 +91,23 @@ describe('startPreference', () => {
     expect(attempts).toBe(2)
     expect(preference.statusBarItem).toBe('screen')
     expect(preference.updateInterval).toBe(2000)
+    expect(preference.hideOnStartup).toBe(true)
     expect(mockEmit).not.toHaveBeenCalled()
+  })
+
+  it('repairs non-boolean hideOnStartup values and emits the reset event', async () => {
+    const preference = usePreference()
+    expect(preference.hideOnStartup).toBe(false)
+
+    mockStart.mockImplementation(async () => {
+      Object.assign(preference, {
+        hideOnStartup: 'true' as unknown as boolean,
+      })
+    })
+
+    await startPreference(preference)
+
+    expect(preference.hideOnStartup).toBe(false)
+    expect(mockEmit).toHaveBeenCalledWith({ hideOnStartup: false })
   })
 })
