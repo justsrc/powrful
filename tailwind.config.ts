@@ -5,9 +5,9 @@ import tailwindcssAnimate from 'tailwindcss-animate'
 export default {
   darkMode: 'class',
   content: [
-    './pages/**/*.{ts,tsx,vue}',
-    './components/**/*.{ts,tsx,vue}',
-    './app/**/*.{ts,tsx,vue}',
+    './index.html',
+    './popover.html',
+    './settings.html',
     './src/**/*.{ts,tsx,vue}',
   ],
   theme: {
