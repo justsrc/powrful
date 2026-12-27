@@ -9,7 +9,16 @@ export const VALID_STATUS_BAR_ITEMS: readonly StatusBarItem[] = ['system', 'scre
 export interface SanitizablePreferences {
   statusBarItem: StatusBarItem
   updateInterval: number
+  animationsEnabled?: boolean
+  statusBarShowCharging?: boolean
+  hideOnStartup?: boolean
 }
+
+const BOOLEAN_DEFAULTS = {
+  animationsEnabled: true,
+  statusBarShowCharging: true,
+  hideOnStartup: false,
+} as const
 
 /**
  * Repair stale or out-of-range preference values loaded from persisted state.
@@ -26,6 +35,12 @@ export function sanitizePreferences(prefs: SanitizablePreferences): Partial<Sani
     && prefs.updateInterval <= MAX_UPDATE_INTERVAL)) {
     prefs.updateInterval = DEFAULT_UPDATE_INTERVAL
     repaired.updateInterval = DEFAULT_UPDATE_INTERVAL
+  }
+  for (const [key, fallback] of Object.entries(BOOLEAN_DEFAULTS) as [keyof typeof BOOLEAN_DEFAULTS, boolean][]) {
+    if (key in prefs && typeof prefs[key] !== 'boolean') {
+      prefs[key] = fallback
+      repaired[key] = fallback
+    }
   }
   return repaired
 }
