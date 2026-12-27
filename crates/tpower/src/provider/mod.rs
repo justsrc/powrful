@@ -3,10 +3,9 @@ use std::{
     ffi::CString,
     ops::{Deref, Div},
     ptr::null_mut,
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::bail;
 use core_foundation::{
     base::{kCFAllocatorDefault, mach_port_t, TCFType},
     dictionary::{CFDictionary, CFMutableDictionaryRef},
@@ -22,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     de::{repr, IORegistry},
     ffi::{smc::SMCPowerData, InterfaceType},
-    util::{dict_into, skip_until},
+    util::{dict_into, skip_until, DictParseError},
 };
 
 pub mod remote;
@@ -95,6 +94,9 @@ impl Div<f32> for NormalizedData {
     type Output = Self;
 
     fn div(self, rhs: f32) -> Self::Output {
+        if rhs == 0.0 || !rhs.is_finite() {
+            return Self::default();
+        }
         Self {
             system_in: self.system_in / rhs,
             system_load: self.system_load / rhs,
@@ -103,7 +105,7 @@ impl Div<f32> for NormalizedData {
             efficiency_loss: self.efficiency_loss / rhs,
             brightness_power: self.brightness_power / rhs,
             heatpipe_power: self.heatpipe_power / rhs,
-            battery_level: self.battery_level / rhs as i32,
+            battery_level: (self.battery_level as f32 / rhs).round() as i32,
             absolute_battery_level: self.absolute_battery_level / rhs,
             temperature: self.temperature / rhs,
             adapter_watts: self.adapter_watts / rhs,
@@ -223,6 +225,37 @@ fn resolved_adapter_name(io: &IORegistry, external_connected: bool) -> Option<St
         .or_else(|| external_connected.then(|| "Power Adapter".to_owned()))
 }
 
+fn now_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs() as i64)
+}
+
+fn update_time_or_now(update_time: i64) -> i64 {
+    if update_time > 0 {
+        update_time
+    } else {
+        now_secs()
+    }
+}
+
+fn smc_battery_power(smc: &SMCPowerData) -> Option<f32> {
+    let net = smc
+        .delivery_rate
+        .zip(smc.system_total)
+        .map(|(delivery, total)| delivery - total);
+    smc.battery_rate.into_iter().chain(net).reduce(f32::max)
+}
+
+fn smc_time_remain(smc: &SMCPowerData, is_charging: bool) -> Option<Duration> {
+    if is_charging {
+        smc.time_to_full
+    } else {
+        smc.time_to_empty
+    }
+    .and_then(duration_from_minutes_f32)
+}
+
 fn normalized_from_sources(io: &IORegistry, smc: Option<&SMCPowerData>) -> NormalizedResource {
     let capacities = resolved_capacities(io);
     let external_connected = is_external_connected(io, smc);
@@ -254,27 +287,12 @@ fn normalized_from_sources(io: &IORegistry, smc: Option<&SMCPowerData>) -> Norma
         temperature,
     ) = match smc {
         Some(smc) => {
-            let smc_minutes = if io.is_charging {
-                smc.time_to_full
-            } else {
-                smc.time_to_empty
-            };
-            let time_remain = smc_minutes
-                .and_then(duration_from_minutes_f32)
+            let time_remain = smc_time_remain(smc, io.is_charging)
                 .or_else(|| duration_from_minutes_i32(io.time_remaining))
                 .unwrap_or(Duration::ZERO);
             let system_in = smc.delivery_rate.unwrap_or(io_system_in);
             let system_load = smc.system_total.unwrap_or(io_system_load);
-            let net = smc
-                .delivery_rate
-                .zip(smc.system_total)
-                .map(|(delivery, total)| delivery - total);
-            let battery_power = smc
-                .battery_rate
-                .into_iter()
-                .chain(net)
-                .reduce(f32::max)
-                .unwrap_or(io_battery_power);
+            let battery_power = smc_battery_power(smc).unwrap_or(io_battery_power);
             let adapter_power = smc
                 .delivery_rate
                 .map_or(io_adapter_power, |delivery| delivery + efficiency_loss);
@@ -308,7 +326,7 @@ fn normalized_from_sources(io: &IORegistry, smc: Option<&SMCPowerData>) -> Norma
         is_charging: io.is_charging,
         external_connected,
         time_remain,
-        last_update: io.update_time,
+        last_update: update_time_or_now(io.update_time),
         adapter_name: resolved_adapter_name(io, external_connected),
         cycle_count: io.cycle_count,
         max_capacity: capacities.max,
@@ -344,17 +362,92 @@ impl From<(&IORegistry, &SMCPowerData)> for NormalizedResource {
     }
 }
 
-pub fn get_mac_ioreg_dict() -> anyhow::Result<CFDictionary> {
+fn smc_has_battery_keys(smc: &SMCPowerData) -> bool {
+    smc.battery_rate.is_some()
+        || smc.full_charge_capacity.is_some()
+        || smc.current_capacity.is_some()
+        || smc.charging_status.is_some()
+        || smc.time_to_empty.is_some()
+        || smc.time_to_full.is_some()
+}
+
+impl From<&SMCPowerData> for NormalizedResource {
+    fn from(smc: &SMCPowerData) -> Self {
+        let is_charging = smc.is_charging();
+        let has_battery = smc_has_battery_keys(smc);
+        let external_connected =
+            !has_battery || is_charging || smc.delivery_rate.is_some_and(|rate| rate > 0.1);
+        let system_in = smc.delivery_rate.unwrap_or(0.);
+        let battery_power = if has_battery {
+            smc_battery_power(smc).unwrap_or(0.)
+        } else {
+            0.
+        };
+        Self {
+            is_local: true,
+            is_charging,
+            external_connected,
+            adapter_name: external_connected.then(|| "Power Adapter".to_owned()),
+            time_remain: smc_time_remain(smc, is_charging).unwrap_or(Duration::ZERO),
+            last_update: now_secs(),
+            data: NormalizedData {
+                system_in,
+                system_load: smc.system_total.unwrap_or(0.),
+                battery_power,
+                adapter_power: system_in,
+                brightness_power: smc.brightness.unwrap_or(0.),
+                heatpipe_power: smc.heatpipe.unwrap_or(0.),
+                temperature: smc.temperature.unwrap_or(0.),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+}
+
+impl NormalizedResource {
+    /// Build a local sample from whichever telemetry sources are present, so
+    /// desktop Macs without `AppleSmartBattery` still receive SMC readings.
+    pub fn local(io: Option<&IORegistry>, smc: Option<&SMCPowerData>) -> Self {
+        match io {
+            Some(io) => {
+                let mut resource = normalized_from_sources(io, smc);
+                resource.is_local = true;
+                resource
+            }
+            None => smc.map(Self::from).unwrap_or_else(|| Self {
+                is_local: true,
+                last_update: now_secs(),
+                ..Default::default()
+            }),
+        }
+    }
+}
+
+/// Errors returned while reading local `AppleSmartBattery` IORegistry state.
+#[derive(Debug, thiserror::Error)]
+pub enum MacBatteryError {
+    #[error("could not get master port")]
+    MasterPort,
+    #[error("AppleSmartBattery service not found")]
+    ServiceNotFound,
+    #[error("could not get AppleSmartBattery properties (status={0})")]
+    Properties(i32),
+    #[error("failed to parse AppleSmartBattery properties: {0}")]
+    Parse(#[from] DictParseError),
+}
+
+fn get_mac_ioreg_dict_typed() -> Result<CFDictionary, MacBatteryError> {
     let mut master_port: mach_port_t = 0;
     if unsafe { IOMasterPort(0, &mut master_port) } != 0 {
-        bail!("could not get master port");
+        return Err(MacBatteryError::MasterPort);
     }
     let name = CString::new("AppleSmartBattery").unwrap();
     let matching_dict = unsafe { IOServiceMatching(name.as_ptr()) };
 
     let service = unsafe { IOServiceGetMatchingService(master_port, matching_dict) };
     if service == 0 {
-        bail!("AppleSmartBattery service not found");
+        return Err(MacBatteryError::ServiceNotFound);
     }
 
     let mut properties: CFMutableDictionaryRef = null_mut();
@@ -363,10 +456,19 @@ pub fn get_mac_ioreg_dict() -> anyhow::Result<CFDictionary> {
     };
     unsafe { IOObjectRelease(service) };
     if status != kIOReturnSuccess || properties.is_null() {
-        bail!("could not get AppleSmartBattery properties (status={status})");
+        return Err(MacBatteryError::Properties(status));
     }
 
     unsafe { Ok(CFDictionary::wrap_under_create_rule(properties)) }
+}
+
+pub fn get_mac_ioreg_dict() -> anyhow::Result<CFDictionary> {
+    Ok(get_mac_ioreg_dict_typed()?)
+}
+
+pub fn read_mac_ioreg() -> Result<IORegistry, MacBatteryError> {
+    let dic = get_mac_ioreg_dict_typed()?;
+    Ok(dict_into::<repr::IORegistry>(dic)?.into())
 }
 
 pub fn get_mac_ioreg() -> anyhow::Result<IORegistry> {
@@ -463,7 +565,7 @@ impl PowerStatistic {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{de::BatteryData, util::DictParseError};
+    use crate::de::BatteryData;
 
     #[test]
     fn malformed_registry_returns_a_formattable_error() {
@@ -905,5 +1007,82 @@ mod tests {
         assert_eq!(normalized.heatpipe_power, 2.2);
         assert_eq!(normalized.brightness_power, 0.0);
         assert_eq!(normalized.temperature, 31.5);
+    }
+
+    #[test]
+    fn missing_update_time_falls_back_to_current_unix_timestamp() {
+        assert!(NormalizedResource::from(&IORegistry::default()).last_update > 0);
+        assert!(NormalizedResource::local(None, None).last_update > 0);
+    }
+
+    #[test]
+    fn smc_only_local_resource_populates_desktop_mac_metrics() {
+        let smc = SMCPowerData {
+            delivery_rate: Some(28.0),
+            system_total: Some(19.5),
+            heatpipe: Some(4.2),
+            brightness: Some(1.3),
+            temperature: Some(36.5),
+            ..Default::default()
+        };
+        let resource = NormalizedResource::local(None, Some(&smc));
+        assert!(resource.is_local);
+        assert!(!resource.is_charging);
+        assert!(resource.external_connected);
+        assert_eq!(resource.adapter_name.as_deref(), Some("Power Adapter"));
+        assert_eq!(resource.system_in, 28.0);
+        assert_eq!(resource.system_load, 19.5);
+        assert_eq!(resource.battery_power, 0.0);
+        assert_eq!(resource.adapter_power, 28.0);
+        assert_eq!(resource.heatpipe_power, 4.2);
+        assert_eq!(resource.brightness_power, 1.3);
+        assert_eq!(resource.temperature, 36.5);
+        assert!(resource.last_update > 0);
+    }
+
+    #[test]
+    fn smc_only_desktop_mac_without_delivery_rate_stays_on_external_power() {
+        let smc = SMCPowerData {
+            system_total: Some(19.5),
+            temperature: Some(38.0),
+            ..Default::default()
+        };
+        let resource = NormalizedResource::local(None, Some(&smc));
+        assert!(resource.external_connected);
+        assert_eq!(resource.adapter_name.as_deref(), Some("Power Adapter"));
+        assert_eq!(resource.system_in, 0.0);
+        assert_eq!(resource.system_load, 19.5);
+        assert_eq!(resource.battery_power, 0.0);
+    }
+
+    #[test]
+    fn smc_only_battery_sample_respects_battery_keys() {
+        let smc = SMCPowerData {
+            charging_status: Some(0.0),
+            system_total: Some(12.0),
+            battery_rate: Some(-12.0),
+            ..Default::default()
+        };
+        let resource = NormalizedResource::local(None, Some(&smc));
+        assert!(!resource.is_charging);
+        assert!(!resource.external_connected);
+        assert_eq!(resource.adapter_name, None);
+        assert_eq!(resource.battery_power, -12.0);
+    }
+
+    #[test]
+    fn normalized_data_div_rounds_battery_level_and_guards_zero() {
+        let data = NormalizedData {
+            system_load: 15.0,
+            battery_level: 85,
+            ..Default::default()
+        };
+        let avg = data / 2.0;
+        assert_eq!(avg.system_load, 7.5);
+        assert_eq!(avg.battery_level, 43);
+
+        let zero_div = data / 0.0;
+        assert_eq!(zero_div.system_load, 0.0);
+        assert_eq!(zero_div.battery_level, 0);
     }
 }
