@@ -6,7 +6,10 @@ const data = usePowerData()
 const shouldDisplayShadow = ref(false)
 
 const tabNameLoading = ref(true)
+let requestId = 0
+
 const tabName = computedAsync(async () => {
+  const id = ++requestId
   if (tab.value === 'local') {
     return commands.getMacName().then(name => name || 'Local')
   }
@@ -18,7 +21,7 @@ const tabName = computedAsync(async () => {
 
   const interfaces = new Set(toRaw(remote).interface)
   const device = await commands.getDeviceName(currTab)
-  if (tab.value !== currTab || data.remote[currTab] !== remote)
+  if (id !== requestId || tab.value !== currTab || data.remote[currTab] !== remote)
     return remote.name || currTab
 
   remote.name = device?.[0] || remote.name || currTab
