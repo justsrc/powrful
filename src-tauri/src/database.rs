@@ -1,10 +1,10 @@
-use std::fs;
+use std::{error::Error, fs};
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use sqlx::{
     migrate, query, query_as,
-    sqlite::{SqliteConnectOptions, SqliteQueryResult},
+    sqlite::{SqliteConnectOptions, SqlitePoolOptions, SqliteQueryResult},
     SqlitePool,
 };
 use tauri::{
@@ -63,7 +63,8 @@ pub async fn save_charging_history(
     conn: &SqlitePool,
     history: &history::ChargingHistory,
 ) -> Result<SqliteQueryResult, sqlx::Error> {
-    let detail = serde_json::to_vec(&history.detail).unwrap();
+    let detail =
+        serde_json::to_vec(&history.detail).map_err(|err| sqlx::Error::Encode(Box::new(err)))?;
     let duration = history.duration;
     query!(
         "INSERT INTO charging_histories (from_level, end_level, charging_time, timestamp, detail, name, udid, is_remote, adapter_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -81,31 +82,64 @@ pub async fn save_charging_history(
     .await
 }
 
-pub fn setup_database(app: AppHandle) {
+async fn open_persistent_pool(app: &AppHandle) -> Result<SqlitePool, Box<dyn Error>> {
+    let app_data_dir = app.path().app_data_dir()?;
+    if !app_data_dir.exists() {
+        fs::create_dir_all(&app_data_dir)?;
+    }
+
+    let db = SqlitePool::connect_with(
+        SqliteConnectOptions::new()
+            .filename(app_data_dir.join(DEFAULT_DATABASE_NAME))
+            .create_if_missing(true),
+    )
+    .await?;
+    migrate!().run(&db).await?;
+    Ok(db)
+}
+
+async fn open_in_memory_pool() -> Result<SqlitePool, Box<dyn Error>> {
+    // Keep a single connection pinned permanently so the in-memory schema
+    // is never discarded by pool idle eviction.
+    let db = SqlitePoolOptions::new()
+        .min_connections(1)
+        .max_connections(1)
+        .idle_timeout(None)
+        .max_lifetime(None)
+        .connect("sqlite::memory:")
+        .await?;
+    migrate!().run(&db).await?;
+    Ok(db)
+}
+
+pub fn setup_database(app: AppHandle) -> Result<(), Box<dyn Error>> {
     block_in_place(|| {
         async_runtime::block_on(async move {
-            let app_data_dir = app
-                .path()
-                .app_data_dir()
-                .expect("Failed to get app data directory");
-
-            let db_path = app_data_dir.join(DEFAULT_DATABASE_NAME);
-
-            if !app_data_dir.exists() {
-                fs::create_dir_all(&app_data_dir).expect("Failed to create app data directory");
-            }
-
-            let db = SqlitePool::connect_with(
-                SqliteConnectOptions::new()
-                    .filename(db_path)
-                    .create_if_missing(true),
-            )
-            .await
-            .unwrap();
-
-            migrate!().run(&db).await.unwrap();
+            let db = match open_persistent_pool(&app).await {
+                Ok(db) => db,
+                Err(error) => {
+                    log::error!(
+                        "Persistent history database unavailable ({error}); using in-memory history"
+                    );
+                    open_in_memory_pool().await?
+                }
+            };
 
             app.manage(db);
-        });
-    });
+            Ok(())
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn in_memory_fallback_pool_retains_migrated_schema_across_queries() {
+        let pool = open_in_memory_pool().await.unwrap();
+        let rows = get_all_charging_history(&pool).await.unwrap();
+        assert!(rows.is_empty());
+        assert!(get_detail_by_id(&pool, 1).await.is_err());
+    }
 }

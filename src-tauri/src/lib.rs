@@ -179,7 +179,7 @@ pub fn run() {
         .setup(move |app| {
             specta.mount_events(app);
 
-            setup_database(app.handle().clone());
+            setup_database(app.handle().clone())?;
 
             setup_tray_icon(app)?;
             setup_sender_with_events(app);
