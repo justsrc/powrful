@@ -12,7 +12,7 @@ use objc2_app_kit::{
     NSAppearanceNameVibrantLight, NSWindow,
 };
 use objc2_foundation::MainThreadMarker;
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, test))]
 use specta_typescript::{BigIntExportBehavior, Typescript};
 use sqlx::{Pool, Sqlite};
 use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent, Runtime, State, Window, WindowEvent};
@@ -31,10 +31,18 @@ mod history;
 mod local;
 mod menu;
 mod tray_icon;
+#[allow(
+    deprecated,
+    reason = "window glue uses the cocoa crate; objc2 migration is tracked separately"
+)]
 mod util;
 
 #[tauri::command]
 #[specta::specta]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects an owned AppHandle into commands"
+)]
 fn open_app(app: AppHandle) {
     show_main_window(&app);
     if let Some(popover) = app.popover_window() {
@@ -71,6 +79,10 @@ fn hide_main_window<R: Runtime>(app: &AppHandle<R>) {
 
 #[tauri::command]
 #[specta::specta]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects an owned AppHandle into commands"
+)]
 fn open_settings(app: AppHandle) {
     open_settings_window(&app);
 }
@@ -84,19 +96,26 @@ pub(crate) fn open_settings_window<R: Runtime>(app: &AppHandle<R>) {
 
 #[tauri::command]
 #[specta::specta]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects an owned AppHandle into commands"
+)]
 fn is_main_window_hidden(app: AppHandle) -> bool {
     app.main_window()
-        .map(|w| w.is_visible().map(|v| !v).unwrap_or(true))
-        .unwrap_or(false)
+        .is_some_and(|w| w.is_visible().map_or(true, |v| !v))
 }
 
 #[tauri::command]
 #[specta::specta]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects State by value into commands"
+)]
 fn get_device_name(
-    id: String,
-    state: State<DeviceState>,
+    id: &str,
+    state: State<'_, DeviceState>,
 ) -> Option<(String, HashSet<InterfaceType>)> {
-    state.read().ok()?.get(&id).cloned()
+    state.read().ok()?.get(id).cloned()
 }
 
 #[tauri::command]
@@ -114,7 +133,7 @@ fn apply_native_theme<R: Runtime>(app: &AppHandle<R>, theme: &Theme) {
     for window in app.webview_windows().values() {
         match window.ns_window() {
             Ok(ns_window) => unsafe {
-                if let Some(ns_window) = (ns_window as *mut NSWindow).as_ref() {
+                if let Some(ns_window) = ns_window.cast::<NSWindow>().as_ref() {
                     ns_window.setAppearance(appearance.as_deref());
                 }
             },
@@ -133,6 +152,10 @@ fn apply_native_theme<R: Runtime>(app: &AppHandle<R>, theme: &Theme) {
 
 #[tauri::command]
 #[specta::specta]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri/specta inject owned AppHandle and deserialized Theme into commands"
+)]
 fn switch_theme(theme: Theme, app: AppHandle) {
     if MainThreadMarker::new().is_some() {
         apply_native_theme(&app, &theme);
@@ -176,8 +199,8 @@ async fn get_all_charging_history(
         .map_err(|e| e.to_string())
 }
 
-pub fn create_specta() -> tauri_specta::Builder {
-    let builder = tauri_specta::Builder::<tauri::Wry>::new()
+fn specta_builder() -> tauri_specta::Builder {
+    tauri_specta::Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             open_app,
             is_main_window_hidden,
@@ -197,19 +220,19 @@ pub fn create_specta() -> tauri_specta::Builder {
             PowerUpdatedEvent,
             WindowLoadedEvent,
             HistoryRecordedEvent,
-        ]);
+        ])
+}
 
-    #[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, test))]
+fn export_bindings(builder: &tauri_specta::Builder<tauri::Wry>, path: &str) {
     builder
         .export(
             Typescript::default()
                 .bigint(BigIntExportBehavior::Number)
                 .header("// @ts-nocheck"),
-            "../src/bindings.ts",
+            path,
         )
         .expect("Failed to export typescript bindings");
-
-    builder
 }
 
 fn parse_hide_on_startup(value: Option<serde_json::Value>) -> bool {
@@ -226,8 +249,22 @@ const fn should_prevent_exit(code: Option<i32>) -> bool {
     code.is_none()
 }
 
+/// Runs the Tauri application.
+///
+/// # Panics
+/// Panics if the application fails to build or run (for example, if the
+/// runtime cannot be created or the event loop exits with an error).
+#[allow(
+    clippy::large_stack_frames,
+    reason = "the Tauri builder chain is constructed in a single setup scope"
+)]
 pub fn run() {
-    let specta = create_specta();
+    let specta = specta_builder();
+    #[cfg(debug_assertions)]
+    export_bindings(
+        &specta,
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../src/bindings.ts"),
+    );
     let mut app = tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
@@ -237,7 +274,6 @@ pub fn run() {
                 .level(log::LevelFilter::Info)
                 .build(),
         )
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_pinia::init())
@@ -253,7 +289,7 @@ pub fn run() {
 
             setup_tray_icon(app)?;
             setup_sender_with_events(app);
-            start_device_sender(app.app_handle().clone());
+            let _device_sender = start_device_sender(app.app_handle().clone());
             setup_device_listener(app.app_handle().clone());
             setup_history_recorder(app.app_handle().clone());
 
@@ -301,7 +337,7 @@ fn handle_window_event(window: &Window, event: &WindowEvent) {
                 hide_main_window(window.app_handle());
             }
             WindowEvent::ThemeChanged(theme) => {
-                println!("Theme changed to: {}", theme);
+                log::debug!("theme changed to: {theme}");
             }
             _ => (),
         }
@@ -310,9 +346,22 @@ fn handle_window_event(window: &Window, event: &WindowEvent) {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use serde_json::json;
 
-    use super::{parse_hide_on_startup, should_prevent_exit};
+    use super::{export_bindings, parse_hide_on_startup, should_prevent_exit, specta_builder};
+
+    #[test]
+    fn bindings_match_committed_typescript() {
+        let dir = std::env::temp_dir().join("powrful-bindings-test");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("bindings.ts");
+        export_bindings(&specta_builder(), path.to_str().unwrap());
+        let exported = fs::read_to_string(&path).unwrap();
+        let committed = include_str!("../../src/bindings.ts");
+        assert_eq!(exported, committed);
+    }
 
     #[test]
     fn parse_hide_on_startup_defaults_to_false_on_missing_or_invalid_values() {

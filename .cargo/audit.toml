@@ -1,0 +1,10 @@
+# Ignored advisories. Each entry needs a justification and a removal trigger.
+[advisories]
+ignore = [
+  # zbus 5.19.0 enters the lockfile only via tauri-plugin-notification and
+  # tauri-plugin-opener, and only for Linux targets; this app ships
+  # macOS-only, so zbus is never compiled into the product. The fix exists
+  # only in zbus 6.9.0 and the plugins have not migrated yet.
+  # Remove this entry once those plugins move to zbus 6.
+  "RUSTSEC-2026-0724",
+]

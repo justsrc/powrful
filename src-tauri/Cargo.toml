@@ -4,6 +4,8 @@ version = "0.2.2"
 description = "Monitoring power usage of mac and iOS devices"
 authors = [ "Samuel Lyon" ]
 edition = "2021"
+rust-version = "1.94"
+license = "MIT"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -19,7 +21,7 @@ crate-type = [
 ]
 
 [features]
-# for disabling waring from `objc` crate
+# for disabling warning from `objc` crate (msg_send! expands cfg(feature = "cargo-clippy"))
 default = [ "cargo-clippy" ]
 cargo-clippy = []
 
@@ -31,29 +33,27 @@ tpower = { features = [ "specta" ], workspace = true }
 tauri = { version = "2", features = [
   "macos-private-api",
   "tray-icon",
-  "devtools",
 ] }
 tauri-plugin-opener = "2"
 tauri-plugin-positioner = { version = "2.0.0", features = [ "tray-icon" ] }
 tauri-plugin-notification = "2"
 tauri-plugin-pinia = "0.10"
-tauri-plugin-shell = "2"
 tauri-plugin-log = "2"
-tauri-plugin-nspopover = { git = "https://github.com/freethinkel/tauri-nspopover-plugin.git", branch = "tauri-beta/v2", version = "3.0.0" }
-serde = { version = "1", features = [ "derive" ] }
+tauri-plugin-nspopover = { git = "https://github.com/freethinkel/tauri-nspopover-plugin.git", rev = "6bc79c7f398299bd3b4fdefa0742fedc84664af0", version = "3.0.0" }
+serde.workspace = true
 serde_json = "1"
 tokio = { version = "1.42.0", features = [ "full" ] }
-specta = { version = "=2.0.0-rc.20", features = [
+specta = { workspace = true, features = [
   "chrono",
   "serde",
   "serde_json"
 ] }
-specta-typescript = "0.0.7"
+specta-typescript.workspace = true
 tauri-specta = { version = "=2.0.0-rc.20", features = [
   "derive",
   "typescript"
 ] }
-strum = "0.26.3"
+strum = { version = "0.26.3", features = ["derive"] }
 objc2 = "0.5.2"
 objc2-app-kit = { version = "0.2.2", features = [
   "NSAppearance",
@@ -65,18 +65,19 @@ objc2-app-kit = { version = "0.2.2", features = [
   "NSWindow",
 ] }
 objc2-foundation = "0.2.2"
-log = "0.4.22"
-thiserror = "2.0.9"
-scopefn = "0.0.2"
-sqlx = { version = "0.8.2", features = [
+log.workspace = true
+thiserror.workspace = true
+sqlx = { version = "0.9", features = [
   "chrono",
   "runtime-tokio",
   "sqlite"
 ] }
-bincode = "1.3.3"
 chrono = { version = "0.4.39", features = [ "serde" ] }
-derive_more = { version = "1.0.0", features = [ "deref" ] }
+derive_more = { workspace = true, features = ["deref"] }
 cocoa = "0.26.0"
 objc = "0.2.7"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
+
+[lints]
+workspace = true

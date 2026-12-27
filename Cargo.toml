@@ -7,8 +7,20 @@ resolver = "2"
 
 [workspace.dependencies]
 tpower = { path = "crates/tpower" }
+serde = { version = "1", features = [ "derive" ] }
+specta = "=2.0.0-rc.20"
+specta-typescript = "0.0.7"
+thiserror = "2"
+log = "0.4"
+derive_more = "1.0.0"
 
 [workspace.lints.clippy]
-pedantic = "warn"
-nursery = "warn"
-cargo = "warn"
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
+# Tauri's dependency graph necessarily carries multiple major versions of
+# transitive crates (e.g. bitflags 1/2, base64 0.21/0.22); not actionable here.
+multiple_crate_versions = "allow"
+# Workspace members are unpublished internal crates; the metadata this lint
+# wants (keywords/categories/documentation) does not apply to them.
+cargo_common_metadata = "allow"
