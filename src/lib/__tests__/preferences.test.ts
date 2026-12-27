@@ -18,8 +18,8 @@ describe('sanitizePreferences', () => {
     expect(prefs.updateInterval).toBe(2000)
   })
 
-  it('resets out-of-range or non-finite updateInterval values to default', () => {
-    for (const invalid of [0, 100, 86_400_000, Number.NaN, Number.POSITIVE_INFINITY]) {
+  it('resets out-of-range, fractional, or non-finite updateInterval values to default', () => {
+    for (const invalid of [0, 100, 1500.5, 86_400_000, Number.NaN, Number.POSITIVE_INFINITY]) {
       const prefs = {
         statusBarItem: 'heatpipe' as StatusBarItem,
         updateInterval: invalid,
