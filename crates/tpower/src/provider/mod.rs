@@ -424,17 +424,30 @@ impl NormalizedResource {
     }
 }
 
-pub fn get_mac_ioreg_dict() -> anyhow::Result<CFDictionary> {
+/// Errors returned while reading local `AppleSmartBattery` IORegistry state.
+#[derive(Debug, thiserror::Error)]
+pub enum MacBatteryError {
+    #[error("could not get master port")]
+    MasterPort,
+    #[error("AppleSmartBattery service not found")]
+    ServiceNotFound,
+    #[error("could not get AppleSmartBattery properties (status={0})")]
+    Properties(i32),
+    #[error("failed to parse AppleSmartBattery properties: {0}")]
+    Parse(#[from] DictParseError),
+}
+
+fn get_mac_ioreg_dict_typed() -> Result<CFDictionary, MacBatteryError> {
     let mut master_port: mach_port_t = 0;
     if unsafe { IOMasterPort(0, &mut master_port) } != 0 {
-        bail!("could not get master port");
+        return Err(MacBatteryError::MasterPort);
     }
     let name = CString::new("AppleSmartBattery").unwrap();
     let matching_dict = unsafe { IOServiceMatching(name.as_ptr()) };
 
     let service = unsafe { IOServiceGetMatchingService(master_port, matching_dict) };
     if service == 0 {
-        bail!("AppleSmartBattery service not found");
+        return Err(MacBatteryError::ServiceNotFound);
     }
 
     let mut properties: CFMutableDictionaryRef = null_mut();
@@ -443,10 +456,19 @@ pub fn get_mac_ioreg_dict() -> anyhow::Result<CFDictionary> {
     };
     unsafe { IOObjectRelease(service) };
     if status != kIOReturnSuccess || properties.is_null() {
-        bail!("could not get AppleSmartBattery properties (status={status})");
+        return Err(MacBatteryError::Properties(status));
     }
 
     unsafe { Ok(CFDictionary::wrap_under_create_rule(properties)) }
+}
+
+pub fn get_mac_ioreg_dict() -> anyhow::Result<CFDictionary> {
+    Ok(get_mac_ioreg_dict_typed()?)
+}
+
+pub fn read_mac_ioreg() -> Result<IORegistry, MacBatteryError> {
+    let dic = get_mac_ioreg_dict_typed()?;
+    Ok(dict_into::<repr::IORegistry>(dic)?.into())
 }
 
 pub fn get_mac_ioreg() -> anyhow::Result<IORegistry> {
