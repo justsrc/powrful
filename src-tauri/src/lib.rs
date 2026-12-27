@@ -17,6 +17,7 @@ use specta_typescript::{BigIntExportBehavior, Typescript};
 use sqlx::{Pool, Sqlite};
 use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent, Runtime, State, Window, WindowEvent};
 use tauri_plugin_nspopover::AppExt as _;
+use tauri_plugin_pinia::ManagerExt;
 use tauri_specta::{collect_commands, collect_events};
 use tpower::ffi::InterfaceType;
 use tray_icon::setup_tray_icon;
@@ -244,6 +245,19 @@ pub fn run() {
 
             if let Some(main) = app.main_window() {
                 setup_traffic_light_positioner(main);
+            }
+
+            // Main starts hidden in tauri.conf.json so accessory-only startups do
+            // not flash a window before `hideOnStartup` is read.
+            let hide_on_startup = app
+                .app_handle()
+                .pinia()
+                .try_get::<bool>("preference", "hideOnStartup")
+                .unwrap_or(false);
+            if hide_on_startup {
+                hide_main_window(app.app_handle());
+            } else {
+                show_main_window(app.app_handle());
             }
 
             Ok(())

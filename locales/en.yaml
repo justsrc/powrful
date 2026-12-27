@@ -65,6 +65,8 @@ settings:
   heatpipe_power: Heatpipe Power
   show_charging_power: Show Charging Power
   show_charging_power_desc: When charging, show the charging power instead of the system power
+  hide_on_startup: Hide Window on Startup
+  hide_on_startup_desc: Start in the menu bar without opening the main window
   about: About
 
   version: Version
