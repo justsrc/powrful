@@ -1,5 +1,3 @@
-use std::process;
-
 use objc2_app_kit::{NSFont, NSFontWeightRegular};
 use tauri::{
     menu::{Menu, MenuBuilder, MenuItemBuilder},
@@ -7,6 +5,7 @@ use tauri::{
     AppHandle, Manager, Runtime,
 };
 use tauri_plugin_nspopover::{AppExt, WindowExt as _};
+use tauri_plugin_pinia::ManagerExt;
 use tauri_specta::Event;
 
 use crate::{event::PowerUpdatedEvent, ext::WebviewWindowExt, show_main_window, util::log_err};
@@ -45,8 +44,8 @@ pub fn setup_tray_icon<R: Runtime>(app: &impl Manager<R>) -> tauri::Result<()> {
     tray_icon.on_menu_event(move |app, event| match event.id() {
         val if val == show.id() => show_main_window(app),
         val if val == quit.id() => {
-            app.cleanup_before_exit();
-            process::exit(0);
+            log_err(app.pinia().save_all_now(), "save preferences");
+            app.exit(0);
         }
         _ => {}
     });
