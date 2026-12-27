@@ -32,7 +32,7 @@ pub fn setup_tray_icon<R: Runtime>(app: &impl Manager<R>) -> tauri::Result<()> {
 
     let tray_icon = TrayIconBuilder::with_id("main")
         .title(&initial_title)
-        .menu_on_left_click(false)
+        .show_menu_on_left_click(false)
         .build(app)?;
 
     // Initialize NSPopover state anchored to the status bar button before

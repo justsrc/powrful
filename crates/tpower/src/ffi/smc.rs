@@ -1,3 +1,12 @@
+// SMC payloads are length-validated before decoding (see `value_with_int_order`
+// and its unit tests), so narrowing casts of raw bytes are intentional here.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
+
 use core::{mem::size_of, str};
 use std::{collections::HashMap, ffi::CString, str::FromStr};
 
@@ -57,7 +66,7 @@ impl SMCReadSensor for SMCConnection {
 }
 
 /// SMC readings; `None` when a key is absent or undecodable so callers can
-/// fall back to IORegistry values instead of treating missing keys as zero.
+/// fall back to `IORegistry` values instead of treating missing keys as zero.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -76,6 +85,7 @@ pub struct SMCPowerData {
 }
 
 impl SMCPowerData {
+    #[must_use]
     pub fn is_charging(&self) -> bool {
         self.charging_status.is_some_and(|v| v > f32::EPSILON)
     }
@@ -150,25 +160,25 @@ impl FromStr for SMCType {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "ch8*" => Ok(SMCType::CH8),
-            "{fds" => Ok(SMCType::FDS),
-            "flag" => Ok(SMCType::FLAG),
-            "flt" => Ok(SMCType::FLT),
-            "fp2e" => Ok(SMCType::FP2E),
-            "fp4c" => Ok(SMCType::FP4C),
-            "fp5b" => Ok(SMCType::FP5B),
-            "fp88" => Ok(SMCType::FP88),
-            "fpe2" => Ok(SMCType::FPE2),
-            "si16" => Ok(SMCType::SI16),
-            "si32" => Ok(SMCType::SI32),
-            "si8" => Ok(SMCType::SI8),
-            "sp4b" => Ok(SMCType::SP4B),
-            "sp78" => Ok(SMCType::SP78),
-            "ui16" => Ok(SMCType::UI16),
-            "ui32" => Ok(SMCType::UI32),
-            "ui8" => Ok(SMCType::UI8),
-            "ioft" => Ok(SMCType::IOFT),
-            "_hex" => Ok(SMCType::HEX),
+            "ch8*" => Ok(Self::CH8),
+            "{fds" => Ok(Self::FDS),
+            "flag" => Ok(Self::FLAG),
+            "flt" => Ok(Self::FLT),
+            "fp2e" => Ok(Self::FP2E),
+            "fp4c" => Ok(Self::FP4C),
+            "fp5b" => Ok(Self::FP5B),
+            "fp88" => Ok(Self::FP88),
+            "fpe2" => Ok(Self::FPE2),
+            "si16" => Ok(Self::SI16),
+            "si32" => Ok(Self::SI32),
+            "si8" => Ok(Self::SI8),
+            "sp4b" => Ok(Self::SP4B),
+            "sp78" => Ok(Self::SP78),
+            "ui16" => Ok(Self::UI16),
+            "ui32" => Ok(Self::UI32),
+            "ui8" => Ok(Self::UI8),
+            "ioft" => Ok(Self::IOFT),
+            "_hex" => Ok(Self::HEX),
             _ => Err(()),
         }
     }
@@ -309,6 +319,11 @@ pub struct SMCConnection {
 }
 
 impl SMCConnection {
+    /// Opens a connection to the SMC service.
+    ///
+    /// # Errors
+    /// Returns the `kern_return_t` error if the master port, service matching,
+    /// or connection open fails, or if `service_name` contains an interior NUL.
     pub fn new(service_name: &str) -> Result<Self, kern_return_t> {
         let mut master_port: mach_port_t = 0;
         let mut iterator = 0;
@@ -317,7 +332,7 @@ impl SMCConnection {
 
         unsafe {
             // Get master port
-            let result = IOMasterPort(0, &mut master_port);
+            let result = IOMasterPort(0, &raw mut master_port);
             if result != kern_return::KERN_SUCCESS {
                 return Err(result);
             }
@@ -328,7 +343,7 @@ impl SMCConnection {
             let matching = IOServiceMatching(service.as_ptr());
 
             // Get matching services
-            let result = IOServiceGetMatchingServices(master_port, matching, &mut iterator);
+            let result = IOServiceGetMatchingServices(master_port, matching, &raw mut iterator);
             if result != kern_return::KERN_SUCCESS {
                 return Err(result);
             }
@@ -341,7 +356,7 @@ impl SMCConnection {
             }
 
             // Open connection
-            let result = IOServiceOpen(device, mach_task_self(), 0, &mut conn);
+            let result = IOServiceOpen(device, mach_task_self(), 0, &raw mut conn);
 
             // Cleanup
             IOObjectRelease(device);
@@ -352,12 +367,17 @@ impl SMCConnection {
             }
         }
 
-        Ok(SMCConnection {
+        Ok(Self {
             conn,
             key_info_cache: HashMap::with_capacity(100),
         })
     }
 
+    /// Reads the value of a single SMC key.
+    ///
+    /// # Errors
+    /// Returns the `kern_return_t` error if the key is not found or the SMC
+    /// read fails.
     pub fn read_key(&mut self, key: &str) -> Result<SMCVal, kern_return_t> {
         let key_int = key_str_to_u32(key)?;
         let mut val = SMCVal::default();
@@ -413,6 +433,11 @@ impl SMCConnection {
     }
 
     #[allow(dead_code)]
+    /// Writes a value to an SMC key.
+    ///
+    /// # Errors
+    /// Returns the `kern_return_t` error if the key info lookup or the SMC
+    /// write fails.
     pub fn write_key(&mut self, val: &SMCVal) -> Result<(), kern_return_t> {
         let key = match std::str::from_utf8(&val.key) {
             Ok(key) => key_str_to_u32(key)?,
@@ -446,9 +471,9 @@ impl SMCConnection {
             let result = IOConnectCallStructMethod(
                 self.conn,
                 index as u32,
-                input as *const _ as *const _,
+                std::ptr::from_ref(input).cast(),
                 size_of::<SMCKeyData>(),
-                &mut output as *mut _ as *mut _,
+                (&raw mut output).cast(),
                 &mut size_of::<SMCKeyData>(),
             );
 
@@ -461,7 +486,7 @@ impl SMCConnection {
     }
 }
 
-fn smc_output_result(output: SMCKeyData) -> Result<SMCKeyData, kern_return_t> {
+const fn smc_output_result(output: SMCKeyData) -> Result<SMCKeyData, kern_return_t> {
     match output.result {
         0 => Ok(output),
         SMC_KEY_NOT_FOUND => Err(kIOReturnNotFound),
@@ -482,13 +507,13 @@ fn key_str_to_u32(s: &str) -> Result<u32, kern_return_t> {
     if bytes.len() != 4 {
         return Err(kern_return::KERN_INVALID_ARGUMENT);
     }
-    Ok(((bytes[0] as u32) << 24)
-        | ((bytes[1] as u32) << 16)
-        | ((bytes[2] as u32) << 8)
-        | (bytes[3] as u32))
+    Ok((u32::from(bytes[0]) << 24)
+        | (u32::from(bytes[1]) << 16)
+        | (u32::from(bytes[2]) << 8)
+        | u32::from(bytes[3]))
 }
 
-fn u32_to_bytes(val: u32) -> [u8; 4] {
+const fn u32_to_bytes(val: u32) -> [u8; 4] {
     [
         (val >> 24) as u8,
         (val >> 16) as u8,
@@ -498,9 +523,14 @@ fn u32_to_bytes(val: u32) -> [u8; 4] {
 }
 
 #[cfg(test)]
+#[allow(clippy::float_cmp, reason = "decoded fixed-point values are exact")]
 mod tests {
     use super::*;
 
+    #[allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "test helper; callers pass byte-string literals"
+    )]
     fn val(data_type: &[u8; 4], size: u32, bytes: &[u8]) -> SMCVal {
         let mut v = SMCVal {
             data_type: *data_type,

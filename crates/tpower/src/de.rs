@@ -166,7 +166,8 @@ impl Deref for IORegistry {
 }
 
 impl IORegistry {
-    pub fn ptd(&self) -> Option<&PowerTelemetryData> {
+    #[must_use]
+    pub const fn ptd(&self) -> Option<&PowerTelemetryData> {
         self.power_telemetry_data.as_ref()
     }
 }
@@ -333,7 +334,7 @@ mod tests {
         assert_eq!(converted.max_capacity, 5111);
         assert_eq!(converted.temperature, 3012);
         assert_eq!(converted.time_remaining, 113);
-        assert_eq!(converted.update_time, 8000000014);
+        assert_eq!(converted.update_time, 8_000_000_014);
 
         let adapter = converted.adapter_details;
         assert_eq!(adapter.adapter_voltage, Some(20000));
@@ -353,10 +354,10 @@ mod tests {
 
         let telemetry = converted.power_telemetry_data.unwrap();
         assert_eq!(telemetry.adapter_efficiency_loss, 101);
-        assert_eq!(telemetry.battery_power, -5000000001);
+        assert_eq!(telemetry.battery_power, -5_000_000_001);
         assert_eq!(telemetry.system_current_in, 303);
-        assert_eq!(telemetry.system_energy_consumed, 6000000002);
-        assert_eq!(telemetry.system_load, 7000000003);
+        assert_eq!(telemetry.system_energy_consumed, 6_000_000_002);
+        assert_eq!(telemetry.system_load, 7_000_000_003);
         assert_eq!(telemetry.system_power_in, 606);
         assert_eq!(telemetry.system_voltage_in, 707);
     }

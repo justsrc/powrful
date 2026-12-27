@@ -1,7 +1,7 @@
-import { DEFAULT_UPDATE_INTERVAL } from '@/lib/preferences'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
+import { DEFAULT_UPDATE_INTERVAL } from '@/lib/preferences'
 import { startPreference, usePreference, usePreferenceAsync } from '../preference'
 
 const mockEmit = vi.hoisted(() => vi.fn(async () => {}))

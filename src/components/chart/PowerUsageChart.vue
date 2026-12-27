@@ -16,7 +16,7 @@ const categories = computed(() => {
   return base
 })
 
-const localeMap = computed(() => ({
+const localeMap = computed<Record<string, string>>(() => ({
   'System Power': t('flow.system_total'),
   'Screen Power': t('flow.screen_power'),
   'Heatpipe Power': t('flow.heatpipe_power'),

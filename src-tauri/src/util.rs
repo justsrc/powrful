@@ -18,7 +18,11 @@ pub fn log_err<T, E: std::fmt::Display>(result: Result<T, E>, what: &str) {
     }
 }
 
-pub fn position_traffic_lights(ns_window_handle: UnsafeWindowHandle, x: f64, y: f64) {
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "loop index is a traffic-light button count (3)"
+)]
+pub fn position_traffic_lights(ns_window_handle: &UnsafeWindowHandle, x: f64, y: f64) {
     use cocoa::{
         appkit::{NSView, NSWindow, NSWindowButton, NSWindowTitleVisibility},
         foundation::NSRect,
@@ -51,7 +55,7 @@ pub fn position_traffic_lights(ns_window_handle: UnsafeWindowHandle, x: f64, y: 
 
         for (i, button) in window_buttons.into_iter().enumerate() {
             let mut rect: NSRect = NSView::frame(button);
-            rect.origin.x = x + (i as f64 * space_between);
+            rect.origin.x = (i as f64).mul_add(space_between, x);
             // Adjust vertical positioning
             rect.origin.y = ((title_bar_frame_height - button_height) / 2.0) - vertical_offset;
             button.setFrameOrigin(rect.origin);
@@ -64,6 +68,14 @@ struct WindowState<R: Runtime> {
     window: WebviewWindow<R>,
 }
 
+#[allow(
+    clippy::items_after_statements,
+    reason = "objc delegate callbacks are defined next to their registration"
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "single registration site for all delegate callbacks"
+)]
 pub fn setup_traffic_light_positioner<R: Runtime>(window: WebviewWindow<R>) {
     use std::{ffi::c_void, time::SystemTime};
 
@@ -76,7 +88,7 @@ pub fn setup_traffic_light_positioner<R: Runtime>(window: WebviewWindow<R>) {
 
     // Do the initial positioning
     position_traffic_lights(
-        UnsafeWindowHandle(window.ns_window().expect("Failed to create window handle")),
+        &UnsafeWindowHandle(window.ns_window().expect("Failed to create window handle")),
         WINDOW_CONTROL_PAD_X,
         WINDOW_CONTROL_PAD_Y,
     );
@@ -88,7 +100,7 @@ pub fn setup_traffic_light_positioner<R: Runtime>(window: WebviewWindow<R>) {
     ) {
         let ptr = unsafe {
             let x: *mut c_void = *this.get_ivar("app_box");
-            &mut *(x as *mut WindowState<R>)
+            &mut *x.cast::<WindowState<R>>()
         };
         func(ptr);
     }
@@ -123,7 +135,7 @@ pub fn setup_traffic_light_positioner<R: Runtime>(window: WebviewWindow<R>) {
                         as id;
 
                     position_traffic_lights(
-                        UnsafeWindowHandle(id as *mut std::ffi::c_void),
+                        &UnsafeWindowHandle(id.cast::<std::ffi::c_void>()),
                         WINDOW_CONTROL_PAD_X,
                         WINDOW_CONTROL_PAD_Y,
                     );
@@ -254,7 +266,7 @@ pub fn setup_traffic_light_positioner<R: Runtime>(window: WebviewWindow<R>) {
 
                     let id = state.window.ns_window().expect("Failed to emit event") as id;
                     position_traffic_lights(
-                        UnsafeWindowHandle(id as *mut std::ffi::c_void),
+                        &UnsafeWindowHandle(id.cast::<std::ffi::c_void>()),
                         WINDOW_CONTROL_PAD_X,
                         WINDOW_CONTROL_PAD_Y,
                     );
@@ -305,7 +317,7 @@ pub fn setup_traffic_light_positioner<R: Runtime>(window: WebviewWindow<R>) {
                         as id;
 
                     position_traffic_lights(
-                        UnsafeWindowHandle(id as *mut std::ffi::c_void),
+                        &UnsafeWindowHandle(id.cast::<std::ffi::c_void>()),
                         WINDOW_CONTROL_PAD_X,
                         WINDOW_CONTROL_PAD_Y,
                     );
@@ -332,7 +344,7 @@ pub fn setup_traffic_light_positioner<R: Runtime>(window: WebviewWindow<R>) {
         let window_label = window.label().to_string();
 
         let app_state = WindowState { window };
-        let app_box = Box::into_raw(Box::new(app_state)) as *mut c_void;
+        let app_box = Box::into_raw(Box::new(app_state)).cast::<c_void>();
         let random_str: String = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap_or_default()
@@ -341,7 +353,7 @@ pub fn setup_traffic_light_positioner<R: Runtime>(window: WebviewWindow<R>) {
 
         // We need to ensure we have a unique delegate name, otherwise we will panic while trying to create a duplicate
         // delegate with the same name.
-        let delegate_name = format!("windowDelegate_{}_{}", window_label, random_str);
+        let delegate_name = format!("windowDelegate_{window_label}_{random_str}");
 
         let delegate = cocoa::delegate!(&delegate_name, {
             window: id = ns_win,

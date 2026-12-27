@@ -1,9 +1,9 @@
-import { commands, events, type Theme } from '@/bindings'
-import { resolveActiveLocale, resolvePreferredLocale } from '@/lib/locale'
-import { startPreference, usePreference } from '@/stores/preference'
 import { usePreferredDark, usePreferredLanguages } from '@vueuse/core'
 import { onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { commands, events, type Theme } from '@/bindings'
+import { resolveActiveLocale, resolvePreferredLocale } from '@/lib/locale'
+import { startPreference, usePreference } from '@/stores/preference'
 
 function getSystemDark(fallback: boolean) {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'

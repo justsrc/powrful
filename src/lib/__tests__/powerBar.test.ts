@@ -1,6 +1,6 @@
-import { buildPowerBarLayout } from '@/lib/powerBar'
-
 import { describe, expect, it } from 'vitest'
+
+import { buildPowerBarLayout } from '@/lib/powerBar'
 
 describe('buildPowerBarLayout', () => {
   it('omits batteryIn during idle AC even when systemIn exceeds systemLoad', () => {

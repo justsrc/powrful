@@ -1,5 +1,5 @@
-import { commands } from '@/bindings'
 import { toRaw } from 'vue'
+import { commands } from '@/bindings'
 
 const tab = useTab()
 const data = usePowerData()

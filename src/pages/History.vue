@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { ChargingHistory } from '@/bindings'
+import { Info } from 'lucide-vue-next'
 import { events } from '@/bindings'
 import { useHistory } from '@/composables/useHistory'
-import { Info } from 'lucide-vue-next'
 
 const { selectedItem, history: { data, isLoading, update } } = useHistory()
 

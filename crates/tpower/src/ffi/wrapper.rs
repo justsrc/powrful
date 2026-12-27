@@ -36,11 +36,11 @@ impl ServiceConnection {
                 device,
                 service_name.as_concrete_TypeRef(),
                 null_mut(),
-                &mut service_ptr,
+                &raw mut service_ptr,
             );
 
             match result {
-                0 if !service_ptr.is_null() => Ok(ServiceConnection(service_ptr)),
+                0 if !service_ptr.is_null() => Ok(Self(service_ptr)),
                 0 => Err(DeviceError::Service(-1)),
                 err => Err(DeviceError::Service(err)),
             }
@@ -48,7 +48,10 @@ impl ServiceConnection {
     }
 
     /// # Safety
-    /// `message` must be a valid CFDictionaryRef
+    /// `message` must be a valid `CFDictionaryRef`
+    ///
+    /// # Errors
+    /// Returns the `AMDevice` error code if sending the message fails.
     pub unsafe fn send(&self, message: CFDictionaryRef) -> Result<(), i32> {
         match unsafe {
             AMDServiceConnectionSendMessage(self.0, message, kCFPropertyListXMLFormat_v1_0)
@@ -58,12 +61,16 @@ impl ServiceConnection {
         }
     }
 
+    /// Receives a response message from the device service.
+    ///
+    /// # Errors
+    /// Returns the `AMDevice` error code if receiving the response fails.
     pub fn receive(&self) -> Result<CFDictionaryRef, i32> {
         unsafe {
             let mut response: CFDictionaryRef = null_mut();
             match AMDServiceConnectionReceiveMessage(
                 self.0,
-                &mut response,
+                &raw mut response,
                 null(),
                 null(),
                 null(),
@@ -123,7 +130,8 @@ impl Device {
     /// reference is only guaranteed for the duration of the callback.
     ///
     /// # Safety
-    /// `device` must be a valid AMDeviceRef
+    /// `device` must be a valid `AMDeviceRef`
+    #[must_use]
     pub unsafe fn new(device: AMDeviceRef) -> Self {
         let device = unsafe { AMDeviceRetain(device) };
         let id = unsafe { AMDeviceCopyDeviceIdentifier(device) };
@@ -141,6 +149,7 @@ impl Device {
         }
     }
 
+    #[must_use]
     pub fn name(&self) -> String {
         let name = unsafe {
             AMDeviceCopyValue(
@@ -170,6 +179,10 @@ impl Device {
         interface_type
     }
 
+    /// Connects to the device.
+    ///
+    /// # Errors
+    /// Returns [`DeviceError::Connect`] if `AMDeviceConnect` fails.
     pub fn connect(&mut self) -> Result<(), DeviceError> {
         match unsafe { AMDeviceConnect(self.device) } {
             0 => {
@@ -188,10 +201,15 @@ impl Device {
         }
     }
 
+    #[must_use]
     pub fn is_paired(&self) -> bool {
         unsafe { AMDeviceIsPaired(self.device) == 1 }
     }
 
+    /// Pairs with the device.
+    ///
+    /// # Errors
+    /// Returns [`DeviceError::Pair`] if `AMDevicePair` fails.
     pub fn pair(&self) -> Result<(), DeviceError> {
         match unsafe { AMDevicePair(self.device) } {
             0 => Ok(()),
@@ -199,6 +217,10 @@ impl Device {
         }
     }
 
+    /// Validates an existing pairing with the device.
+    ///
+    /// # Errors
+    /// Returns [`DeviceError::Validate`] if `AMDeviceValidatePairing` fails.
     pub fn validate_pairing(&self) -> Result<(), DeviceError> {
         match unsafe { AMDeviceValidatePairing(self.device) } {
             0 => Ok(()),
@@ -206,6 +228,10 @@ impl Device {
         }
     }
 
+    /// Starts a session with the device.
+    ///
+    /// # Errors
+    /// Returns [`DeviceError::Session`] if `AMDeviceStartSession` fails.
     pub fn start_session(&mut self) -> Result<(), DeviceError> {
         match unsafe { AMDeviceStartSession(self.device) } {
             0 => {
@@ -225,6 +251,10 @@ impl Device {
 
     /// Connect, pair if needed and start a session. On failure, `Drop` (or
     /// the next `disconnect`) undoes whatever was set up.
+    ///
+    /// # Errors
+    /// Returns the first [`DeviceError`] from `connect`, `pair`,
+    /// `validate_pairing`, or `start_session`.
     pub fn prepare_device(&mut self) -> Result<(), DeviceError> {
         self.connect()?;
         if !self.is_paired() {
@@ -234,6 +264,10 @@ impl Device {
         self.start_session()
     }
 
+    /// Starts a service connection to the device.
+    ///
+    /// # Errors
+    /// Returns [`DeviceError::Service`] if the service cannot be started.
     pub fn start_service(&self, service_name: &str) -> Result<ServiceConnection, DeviceError> {
         ServiceConnection::start(self.device, service_name)
     }
@@ -259,7 +293,7 @@ mod tests {
     #[test]
     fn service_start_error_formats_code() {
         assert_eq!(
-            DeviceError::Service(-402653158).to_string(),
+            DeviceError::Service(-402_653_158).to_string(),
             "couldn't start service: -402653158"
         );
     }
