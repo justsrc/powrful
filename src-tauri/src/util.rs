@@ -20,11 +20,15 @@ pub fn log_err<T, E: std::fmt::Display>(result: Result<T, E>, what: &str) {
 
 pub fn position_traffic_lights(ns_window_handle: UnsafeWindowHandle, x: f64, y: f64) {
     use cocoa::{
-        appkit::{NSView, NSWindow, NSWindowButton},
+        appkit::{NSView, NSWindow, NSWindowButton, NSWindowTitleVisibility},
         foundation::NSRect,
     };
     let ns_window = ns_window_handle.0 as cocoa::base::id;
     unsafe {
+        // NSWindowTitleHidden: tauri.conf.json's `hiddenTitle` is ignored
+        // in Overlay titlebar mode on macOS 27 and would overlap `TitleBar.vue`.
+        ns_window.setTitleVisibility_(NSWindowTitleVisibility::NSWindowTitleHidden);
+
         let close = ns_window.standardWindowButton_(NSWindowButton::NSWindowCloseButton);
         let miniaturize =
             ns_window.standardWindowButton_(NSWindowButton::NSWindowMiniaturizeButton);
