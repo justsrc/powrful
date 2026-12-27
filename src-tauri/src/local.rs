@@ -75,8 +75,10 @@ impl StatusBarSample {
 }
 
 impl PowerUpdatedEvent {
+    /// Right-align with U+2007 figure spaces so the menu bar item keeps
+    /// constant width across digit changes.
     pub fn new(value: f32) -> Self {
-        Self(format!("{value:.1} w"))
+        Self(format!("{value:\u{2007}>4.1} w"))
     }
 }
 
@@ -464,5 +466,11 @@ mod tests {
             )
             .unwrap();
         assert_eq!(recovered.battery_level, 55);
+    }
+
+    #[test]
+    fn status_bar_text_is_padded_with_figure_spaces() {
+        assert_eq!(PowerUpdatedEvent::new(3.3).0, "\u{2007}3.3 w");
+        assert_eq!(PowerUpdatedEvent::new(12.0).0, "12.0 w");
     }
 }
