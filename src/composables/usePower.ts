@@ -1,7 +1,6 @@
 import type { InterfaceType, NormalizedResource } from '@/bindings'
 import type { Reactive } from 'vue'
 import { events } from '@/bindings'
-import { useDocumentVisibility } from '@vueuse/core'
 
 import { computed, reactive } from 'vue'
 import { useTab } from './useTab'
@@ -120,20 +119,26 @@ events.deviceEvent.listen(({ payload }) => {
   }
 })
 
-const vis = useDocumentVisibility()
 const tab = useTab()
 
+const emptyPower = {} as NormalizedResource
+
 const currentPower = computed<RawPowerData>(() => {
-  return tab.value === 'local' ? power.local : power.remote[tab.value] || {}
+  if (tab.value === 'local')
+    return power.local
+  return power.remote[tab.value] ?? {
+    data: emptyPower,
+    statistics: [],
+  }
 })
 
 export function usePower() {
   return computed(() => {
-    const data = currentPower.value.data ?? ({} as NormalizedResource)
+    const data = currentPower.value.data ?? emptyPower
     return {
       ...data,
       isExternalPower: Boolean(data.isCharging || data.externalConnected),
-      isLoading: Object.keys(data).length === 0 || vis.value === 'hidden',
+      isLoading: Object.keys(data).length === 0,
       isRemote: tab.value !== 'local',
       statistics: currentPower.value.statistics ?? [],
     }
