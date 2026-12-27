@@ -76,9 +76,15 @@ impl StatusBarSample {
 
 impl PowerUpdatedEvent {
     /// Right-align with U+2007 figure spaces so the menu bar item keeps
-    /// constant width across digit changes.
+    /// constant width across digit changes. Clamp negative, `-0.0`, and
+    /// non-finite readings to `0.0` so no sign or `NaN` shifts the width.
     pub fn new(value: f32) -> Self {
-        Self(format!("{value:\u{2007}>4.1} w"))
+        let watts = if value.is_finite() && value > 0.0 {
+            value
+        } else {
+            0.0
+        };
+        Self(format!("{watts:\u{2007}>4.1} w"))
     }
 }
 
@@ -470,7 +476,14 @@ mod tests {
 
     #[test]
     fn status_bar_text_is_padded_with_figure_spaces() {
+        assert_eq!(PowerUpdatedEvent::new(0.0).0, "\u{2007}0.0 w");
+        assert_eq!(PowerUpdatedEvent::new(-0.0).0, "\u{2007}0.0 w");
+        assert_eq!(PowerUpdatedEvent::new(-5.0).0, "\u{2007}0.0 w");
+        assert_eq!(PowerUpdatedEvent::new(f32::NAN).0, "\u{2007}0.0 w");
+        assert_eq!(PowerUpdatedEvent::new(f32::INFINITY).0, "\u{2007}0.0 w");
         assert_eq!(PowerUpdatedEvent::new(3.3).0, "\u{2007}3.3 w");
         assert_eq!(PowerUpdatedEvent::new(12.0).0, "12.0 w");
+        assert_eq!(PowerUpdatedEvent::new(99.9).0, "99.9 w");
+        assert_eq!(PowerUpdatedEvent::new(100.0).0, "100.0 w");
     }
 }
