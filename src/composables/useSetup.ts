@@ -1,6 +1,6 @@
 import { commands, events, type Theme } from '@/bindings'
 import { resolveActiveLocale, resolvePreferredLocale } from '@/lib/locale'
-import { usePreference } from '@/stores/preference'
+import { startPreference, usePreference } from '@/stores/preference'
 import { usePreferredDark, usePreferredLanguages } from '@vueuse/core'
 import { onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -58,12 +58,12 @@ export function useSetup() {
 
   syncLocale()
 
-  preference.$tauri.start().then(() => {
+  startPreference(preference).then(() => {
     activeTheme.value = preference.theme
     activeLanguage.value = preference.language
     syncLocale(activeLanguage.value)
     applyTheme(activeTheme.value)
-  })
+  }).catch(() => {})
 
   watch(activeTheme, (theme) => {
     applyTheme(theme)

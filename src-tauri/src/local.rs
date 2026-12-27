@@ -30,6 +30,7 @@ pub enum SenderMessage {
 
 const MIN_INTERVAL: Duration = Duration::from_millis(500);
 const MAX_INTERVAL: Duration = Duration::from_secs(60);
+const DEFAULT_INTERVAL_MS: u64 = 1500;
 const SOURCE_RETRY_INTERVAL: Duration = Duration::from_secs(30);
 
 fn make_interval(period: Duration) -> time::Interval {
@@ -211,11 +212,13 @@ pub fn start_sender<R: Runtime>(
     let mut sampler = Sampler::new();
     let mut last = StatusBarSample::default();
 
-    let mut timer = make_interval(Duration::from_millis(
+    let mut current_interval = Duration::from_millis(
         app.pinia()
             .try_get::<u64>("preference", "updateInterval")
-            .unwrap_or(2000),
-    ));
+            .unwrap_or(DEFAULT_INTERVAL_MS),
+    )
+    .clamp(MIN_INTERVAL, MAX_INTERVAL);
+    let mut timer = make_interval(current_interval);
     let mut status_bar_item = app
         .pinia()
         .try_get::<StatusBarItem>("preference", "statusBarItem")
@@ -232,7 +235,11 @@ pub fn start_sender<R: Runtime>(
                 Some(msg) = rx.recv() => match msg {
                     SenderMessage::ImmediateSend => {}
                     SenderMessage::ChangeInterval(interval) => {
-                        timer = make_interval(interval);
+                        let clamped = interval.clamp(MIN_INTERVAL, MAX_INTERVAL);
+                        if clamped != current_interval {
+                            current_interval = clamped;
+                            timer = make_interval(current_interval);
+                        }
                         continue;
                     }
                     SenderMessage::ChangeStatusBarItem(item) => {

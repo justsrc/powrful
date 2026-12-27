@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
+import { MAX_UPDATE_INTERVAL, MIN_UPDATE_INTERVAL } from '@/lib/preferences'
 import { open } from '@tauri-apps/plugin-shell'
 import { Activity, BadgeInfo, BatteryCharging, CircleDashed, ExternalLink, Eye, Gauge, Languages, Moon, Palette, RotateCw, Sun, SunMoon, Wallet } from 'lucide-vue-next'
 import { storeToRefs } from 'pinia'
@@ -26,7 +27,7 @@ import { version } from '../package.json'
 import { events } from './bindings'
 import { Skeleton } from './components/ui/skeleton'
 import { matchSupportedLocale } from './lib/locale'
-import { usePreference } from './stores/preference'
+import { startPreference, usePreference } from './stores/preference'
 
 const commitHash = __COMMIT_HASH__
 
@@ -35,7 +36,7 @@ useSetup()
 const loading = ref(true)
 const preference = usePreference()
 
-preference.$tauri.start().then(async () => {
+startPreference(preference).then(async () => {
   const refs = storeToRefs(preference)
 
   for (const key in refs) {
@@ -48,6 +49,8 @@ preference.$tauri.start().then(async () => {
     })
   }
 
+  loading.value = false
+}).catch(() => {
   loading.value = false
 })
 
@@ -203,13 +206,14 @@ function SettingsSection(props: SettingsSectionProps) {
           v-model="preference.updateInterval"
           :format-options="{
             useGrouping: false,
+            maximumFractionDigits: 0,
             style: 'unit',
             unit: 'millisecond',
             unitDisplay: 'short',
           }"
           locale="en-US"
-          :min="500"
-          :max="60000"
+          :min="MIN_UPDATE_INTERVAL"
+          :max="MAX_UPDATE_INTERVAL"
           :step="500"
           class="w-32"
         >
