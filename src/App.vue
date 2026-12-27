@@ -4,12 +4,20 @@ useSetup()
 const tab = useTab()
 const data = usePowerData()
 const titleBar = useTitlebar()
+const route = useRoute()
 
 const target = useTemplateRef<HTMLElement>('target')
 const { y } = useScroll(target)
 
 watchEffect(() => {
   titleBar.shouldDisplayShadow.value = y.value > 0
+})
+
+watch([tab, () => route.path], async () => {
+  await nextTick()
+  if (target.value)
+    target.value.scrollTop = 0
+  y.value = 0
 })
 </script>
 
@@ -21,13 +29,13 @@ watchEffect(() => {
     <TitleBar />
     <div
       ref="target"
-      class="h-[calc(100vh-52px)] pb-4 overflow-y-auto"
+      class="h-[calc(100vh-52px)] overflow-y-auto"
     >
       <TabsContent
         v-for="udid in ['local', ...Object.keys(data.remote)]"
         :key="udid"
         :value="udid"
-        class="h-full"
+        class="mt-0 h-full"
       >
         <RouterView v-slot="{ Component }">
           <Transition
