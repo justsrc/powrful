@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
+import { MAX_UPDATE_INTERVAL, MIN_UPDATE_INTERVAL, sanitizePreferences } from '@/lib/preferences'
 import { open } from '@tauri-apps/plugin-shell'
 import { Activity, BadgeInfo, BatteryCharging, CircleDashed, ExternalLink, Eye, Gauge, Languages, Moon, Palette, RotateCw, Sun, SunMoon, Wallet } from 'lucide-vue-next'
 import { storeToRefs } from 'pinia'
@@ -36,6 +37,7 @@ const loading = ref(true)
 const preference = usePreference()
 
 preference.$tauri.start().then(async () => {
+  sanitizePreferences(preference)
   const refs = storeToRefs(preference)
 
   for (const key in refs) {
@@ -208,8 +210,8 @@ function SettingsSection(props: SettingsSectionProps) {
             unitDisplay: 'short',
           }"
           locale="en-US"
-          :min="500"
-          :max="60000"
+          :min="MIN_UPDATE_INTERVAL"
+          :max="MAX_UPDATE_INTERVAL"
           :step="500"
           class="w-32"
         >

@@ -1,11 +1,12 @@
 import type { StatusBarItem, Theme } from '@/bindings'
+import { DEFAULT_UPDATE_INTERVAL, sanitizePreferences } from '@/lib/preferences'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 export const usePreference = defineStore('preference', () => {
   const theme = ref<Theme>('system')
   const animationsEnabled = ref(true)
-  const updateInterval = ref(1500)
+  const updateInterval = ref(DEFAULT_UPDATE_INTERVAL)
   const language = ref('auto')
   const statusBarItem = ref<StatusBarItem>('system')
   const statusBarShowCharging = ref(true)
@@ -29,6 +30,9 @@ export const usePreference = defineStore('preference', () => {
 export function usePreferenceAsync() {
   const preference = usePreference()
   const isLoading = ref(true)
-  preference.$tauri.start().then(() => isLoading.value = false)
+  preference.$tauri.start().then(() => {
+    sanitizePreferences(preference)
+    isLoading.value = false
+  })
   return { preference, isLoading }
 }
