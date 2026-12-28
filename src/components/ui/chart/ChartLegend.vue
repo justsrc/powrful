@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { BulletLegendItemInterface } from '@unovis/ts'
 import { VisBulletLegend } from '@unovis/vue'
-import { ref } from 'vue'
 
 const props = withDefaults(defineProps<{ items: BulletLegendItemInterface[] }>(), {
   items: () => [],
@@ -11,8 +10,6 @@ const emits = defineEmits<{
   'legendItemClick': [d: BulletLegendItemInterface, i: number]
   'update:items': [payload: BulletLegendItemInterface[]]
 }>()
-
-const elRef = ref<HTMLElement>()
 
 // onMounted(() => {
 //   const selector = `.${BulletLegend.selectors.item}`
@@ -40,7 +37,7 @@ function onLegendItemClick(d: BulletLegendItemInterface, i: number) {
 </script>
 
 <template>
-  <div ref="elRef" class="w-max">
+  <div class="w-max">
     <VisBulletLegend
       :items="items"
       :on-legend-item-click="onLegendItemClick"
