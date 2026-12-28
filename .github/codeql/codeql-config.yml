@@ -1,6 +1,0 @@
-# The extractor emits parse diagnostics for Vue SFCs (37 results on every
-# run) and cannot analyze them reliably, so exclude them. TypeScript files
-# (composables, stores, lib) remain analyzed.
-paths-ignore:
-  - '**/*.vue'
-  - 'src/**/*.vue'
