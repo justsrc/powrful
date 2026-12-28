@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.2.2",
   "private": true,
-  "packageManager": "pnpm@10.34.10+sha512.0/VP2B0ZRYbSINWus5ieYnqjzQrYomFiuuKkpuCkF41emQVtjTP2MDSwYz2pQsf1n4Q7q6Nxapg3qcbJqqAeSg==",
+  "packageManager": "pnpm@10.34.10",
   "engines": {
     "node": ">=20",
     "pnpm": ">=10"
