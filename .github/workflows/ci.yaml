@@ -26,6 +26,7 @@ jobs:
     outputs:
       frontend: ${{ steps.set.outputs.frontend }}
       rust: ${{ steps.set.outputs.rust }}
+      lint: ${{ steps.set.outputs.lint }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -54,14 +55,7 @@ jobs:
               - tailwind.config.ts
               - components.json
               - bump.config.ts
-              - lefthook.yml
               - .node-version
-              - .rustfmt.toml
-              - '.sqlx/**'
-              - '**/Cargo.toml'
-              - '.github/**'
-              - '.vscode/**'
-              - '**/*.md'
             rust:
               - 'crates/**'
               - 'src-tauri/**'
@@ -73,21 +67,53 @@ jobs:
               - '.cargo/audit.toml'
               - rust-toolchain.toml
               - rust-toolchain
-              - .github/workflows/ci.yaml
+            # lint is a superset of frontend: every frontend path also lints,
+            # plus docs, workflow, and config files that only ESLint reads.
+            lint:
+              - 'src/**'
+              - 'locales/**'
+              - '.auto-imports/**'
+              - index.html
+              - popover.html
+              - settings.html
+              - package.json
+              - vite.config.ts
+              - vite-shared.ts
+              - vitest.config.ts
+              - tsconfig.json
+              - tsconfig.node.json
+              - eslint.config.js
+              - tailwind.config.ts
+              - components.json
+              - bump.config.ts
+              - lefthook.yml
+              - .node-version
+              - .rustfmt.toml
+              - '.sqlx/**'
+              - '**/Cargo.toml'
+              - '.github/**'
+              - '.vscode/**'
+              - '**/*.md'
 
       - name: Set outputs
         id: set
         run: |
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "frontend=true" >> "$GITHUB_OUTPUT"
-            echo "rust=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "frontend=true"
+              echo "rust=true"
+              echo "lint=true"
+            } >> "$GITHUB_OUTPUT"
           else
-            echo "frontend=${{ steps.filter.outputs.frontend }}" >> "$GITHUB_OUTPUT"
-            echo "rust=${{ steps.filter.outputs.rust }}" >> "$GITHUB_OUTPUT"
+            {
+              echo "frontend=${{ steps.filter.outputs.frontend }}"
+              echo "rust=${{ steps.filter.outputs.rust }}"
+              echo "lint=${{ steps.filter.outputs.lint }}"
+            } >> "$GITHUB_OUTPUT"
           fi
 
   frontend:
-    name: Frontend (lint, typecheck, tests, build)
+    name: Frontend (typecheck, tests, build)
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
@@ -105,9 +131,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Lint (eslint)
-        run: pnpm exec eslint .
-
       # vite build (not vite optimize) regenerates both .auto-imports/*.d.ts
       - name: Build (vite build)
         run: pnpm exec vite build
@@ -120,6 +143,28 @@ jobs:
 
       - name: Test (vitest)
         run: pnpm exec vitest run --coverage
+
+  lint:
+    name: Lint (eslint)
+    needs: changes
+    if: needs.changes.outputs.lint == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint (eslint)
+        run: pnpm exec eslint .
 
   rust:
     name: Rust (fmt, clippy, tests)
@@ -174,7 +219,7 @@ jobs:
   # fail the gate. Require this check (named "CI") in branch protection.
   gate:
     name: CI
-    needs: [changes, frontend, rust]
+    needs: [changes, frontend, rust, lint]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -182,7 +227,7 @@ jobs:
       - name: Verify required jobs
         run: |
           failed=0
-          for result in "${{ needs.changes.result }}" "${{ needs.frontend.result }}" "${{ needs.rust.result }}"; do
+          for result in "${{ needs.changes.result }}" "${{ needs.frontend.result }}" "${{ needs.rust.result }}" "${{ needs.lint.result }}"; do
             if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
               failed=1
             fi
