@@ -4,7 +4,7 @@ import type { StatusBarItem } from '@/bindings'
 export const DEFAULT_UPDATE_INTERVAL = 1500
 export const MIN_UPDATE_INTERVAL = 500
 export const MAX_UPDATE_INTERVAL = 60_000
-export const VALID_STATUS_BAR_ITEMS: readonly StatusBarItem[] = ['system', 'screen', 'heatpipe']
+const VALID_STATUS_BAR_ITEMS: readonly StatusBarItem[] = ['system', 'screen', 'heatpipe']
 
 export interface SanitizablePreferences {
   statusBarItem: StatusBarItem
