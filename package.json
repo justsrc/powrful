@@ -3,15 +3,19 @@
   "type": "module",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@12.31.0",
   "author": {
     "name": "Justin Jacob",
     "url": "https://github.com/justsrc"
   },
   "engines": {
     "node": ">=20",
-    "pnpm": ">=12"
+    "bun": ">=1.5.0"
   },
+  "trustedDependencies": [
+    "esbuild",
+    "lefthook",
+    "vue-demi"
+  ],
   "scripts": {
     "postinstall": "lefthook install",
     "dev": "vite",
@@ -76,5 +80,10 @@
     "vitest": "^5.1.2",
     "vue-tsc": "^3.4.5",
     "yaml": "^2.9.1"
+  },
+  "overrides": {
+    "glob@13": "^14.0.6",
+    "minimatch@10": "^11.0.8",
+    "minimatch@9": "^11.0.8"
   }
 }

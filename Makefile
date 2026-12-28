@@ -1,43 +1,43 @@
 .PHONY: dev build preview test test-rust test-watch lint lint-rust typecheck format format-check tauri clean install
 
 install:
-	pnpm install
+	bun install
 
 dev:
-	pnpm dev
+	bun run dev
 
 build:
-	pnpm build
+	bun run build
 
 preview:
-	pnpm preview
+	bun run preview
 
 tauri:
-	pnpm tauri
+	bun run tauri
 
 test:
-	pnpm test
+	bun run test
 
 test-rust:
-	pnpm test:rust
+	bun run test:rust
 
 test-watch:
-	pnpm test:watch
+	bun run test:watch
 
 lint:
-	pnpm lint
+	bun run lint
 
 lint-rust:
-	pnpm lint:rust
+	bun run lint:rust
 
 typecheck:
-	pnpm typecheck
+	bun run typecheck
 
 format:
-	pnpm format
+	bun run format
 
 format-check:
-	pnpm format:check
+	bun run format:check
 
 clean:
 	rm -rf dist

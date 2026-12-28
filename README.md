@@ -17,21 +17,21 @@ Building and running Powrful from source requires macOS with these tools install
 - Xcode or Apple Command Line Tools for macOS SDK frameworks
 - Rust stable toolchain (see `rust-toolchain.toml`)
 - Node.js 22 (see `.node-version`)
-- `pnpm` 10 (see `packageManager` in `package.json`)
+- Bun 1.5 (see `.bun-version`)
 
 ## Getting started
 
 Install dependencies and launch the desktop app in development mode:
 
 ```bash
-pnpm install
-pnpm tauri dev
+bun install
+bun run tauri dev
 ```
 
 Build a release macOS application bundle:
 
 ```bash
-pnpm tauri build
+bun run tauri build
 ```
 
 ## Installing a release build

@@ -1,4 +1,5 @@
 # actionlint's built-in runner label list lags GitHub's runner images.
 self-hosted-runner:
   labels:
+    - ubuntu-26.04
     - xcode-27
