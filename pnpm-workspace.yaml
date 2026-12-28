@@ -7,3 +7,9 @@ overrides:
   glob@13: ^14.0.6
   minimatch@10: ^11.0.8
   minimatch@9: ^11.0.8
+minimumReleaseAgeExclude:
+  - '@intlify/core-base@11.7.1'
+  - '@intlify/devtools-types@11.7.1'
+  - '@intlify/message-compiler@11.7.1'
+  - '@intlify/shared@11.7.1'
+  - vue-i18n@11.7.1
