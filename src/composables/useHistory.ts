@@ -1,6 +1,6 @@
 import { type ChargingHistory, commands, type Result } from '@/bindings'
 
-export function useAsyncData<T>(promiseFn: () => Promise<Result<T, string>>) {
+function useAsyncData<T>(promiseFn: () => Promise<Result<T, string>>) {
   const data = ref<T | null>(null)
   const isLoading = ref(true)
   const err = ref('')

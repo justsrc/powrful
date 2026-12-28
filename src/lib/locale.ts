@@ -1,6 +1,4 @@
-export const SUPPORTED_LOCALES = ['en', 'zh-CN', 'zh-TW'] as const
-
-export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number]
+export type SupportedLocale = 'en' | 'zh-CN' | 'zh-TW'
 
 /**
  * Match a single BCP 47 or POSIX locale tag to a supported locale.
