@@ -1,0 +1,23 @@
+name: prerelease
+
+on:
+  push:
+    tags:
+      - 'v*.*.*-*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prerelease:
+    name: Prerelease macOS
+    if: ${{ contains(github.ref_name, '-') }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_build.yml
+    with:
+      prerelease: true
