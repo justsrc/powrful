@@ -242,7 +242,7 @@ fn parse_hide_on_startup(value: Option<serde_json::Value>) -> bool {
 }
 
 fn should_hide_on_startup<R: Runtime>(app: &AppHandle<R>) -> bool {
-    parse_hide_on_startup(app.pinia().get("preference", "hideOnStartup"))
+    parse_hide_on_startup(app.pinia().get_raw("preference", "hideOnStartup"))
 }
 
 const fn should_prevent_exit(code: Option<i32>) -> bool {
