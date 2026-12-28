@@ -144,9 +144,7 @@ fn apply_native_theme<R: Runtime>(app: &AppHandle<R>, theme: &Theme) {
     // backing WebviewWindow, so NSPopover appearance must be updated directly.
     if app.tray_by_id("main").is_some() {
         let popover = app.ns_popover();
-        unsafe {
-            popover.setAppearance(appearance.as_deref());
-        }
+        popover.setAppearance(appearance.as_deref());
     }
 }
 
