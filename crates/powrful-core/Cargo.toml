@@ -1,6 +1,6 @@
 [package]
-name = "tpower"
-version = "0.2.2"
+name = "powrful-core"
+version = "0.1.0"
 edition = "2021"
 rust-version = "1.94"
 license = "MIT"

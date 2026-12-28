@@ -12,6 +12,7 @@ use objc2_app_kit::{
     NSAppearanceNameVibrantLight, NSWindow,
 };
 use objc2_foundation::MainThreadMarker;
+use powrful_core::ffi::InterfaceType;
 #[cfg(any(debug_assertions, test))]
 use specta_typescript::{BigIntExportBehavior, Typescript};
 use sqlx::{Pool, Sqlite};
@@ -19,7 +20,6 @@ use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent, Runtime, State, Wind
 use tauri_plugin_nspopover::AppExt as _;
 use tauri_plugin_pinia::ManagerExt;
 use tauri_specta::{collect_commands, collect_events};
-use tpower::ffi::InterfaceType;
 use tray_icon::setup_tray_icon;
 use util::{log_err, setup_traffic_light_positioner};
 
@@ -121,7 +121,7 @@ fn get_device_name(
 #[tauri::command]
 #[specta::specta]
 fn get_mac_name() -> Option<String> {
-    tpower::util::get_mac_name()
+    powrful_core::util::get_mac_name()
 }
 
 fn apply_native_theme<R: Runtime>(app: &AppHandle<R>, theme: &Theme) {

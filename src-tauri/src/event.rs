@@ -1,7 +1,7 @@
+use powrful_core::ffi::{Action, InterfaceType};
 use serde::{Deserialize, Deserializer, Serialize};
 use specta::Type;
 use tauri_specta::Event;
-use tpower::ffi::{Action, InterfaceType};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
 #[serde(rename_all = "camelCase")]

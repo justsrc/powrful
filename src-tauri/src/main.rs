@@ -3,5 +3,5 @@
 
 #[tokio::main]
 async fn main() {
-    powerflow_lib::run();
+    powrful_lib::run();
 }

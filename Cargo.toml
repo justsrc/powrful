@@ -6,7 +6,7 @@ members = [
 resolver = "2"
 
 [workspace.dependencies]
-tpower = { path = "crates/tpower" }
+powrful-core = { path = "crates/powrful-core" }
 serde = { version = "1", features = [ "derive" ] }
 specta = "=2.0.0-rc.20"
 specta-typescript = "0.0.7"

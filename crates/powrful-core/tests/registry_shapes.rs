@@ -8,7 +8,7 @@
     reason = "capacity values are small ints; assertions use exact fixtures"
 )]
 
-use tpower::{
+use powrful_core::{
     de::{repr, IORegistry},
     provider::NormalizedResource,
 };
@@ -78,9 +78,9 @@ fn empty_nested_battery_is_not_replaced_with_stale_legacy_capacity() {
 
 #[test]
 fn malformed_registry_returns_parse_error_instead_of_reinterpreting_error_memory() {
-    use tpower::ffi::core_foundation::{base::TCFType, dictionary::CFDictionary};
-    let dict = tpower::cfdic! { "CurrentCapacity" = "invalid" };
+    use powrful_core::ffi::core_foundation::{base::TCFType, dictionary::CFDictionary};
+    let dict = powrful_core::cfdic! { "CurrentCapacity" = "invalid" };
     // Exercise the same CFDictionary -> plist path as the live IOKit reader.
     let dict = unsafe { CFDictionary::wrap_under_get_rule(dict.as_concrete_TypeRef()) };
-    assert!(tpower::util::dict_into::<repr::IORegistry>(dict).is_err());
+    assert!(powrful_core::util::dict_into::<repr::IORegistry>(dict).is_err());
 }

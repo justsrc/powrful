@@ -1,5 +1,10 @@
 use std::time::Duration;
 
+use powrful_core::{
+    de::IORegistry,
+    ffi::smc::{SMCConnection, SMCPowerData, SMCReadSensor},
+    provider::{read_mac_ioreg, MacBatteryError, NormalizedResource},
+};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{async_runtime, Manager, Runtime};
@@ -9,11 +14,6 @@ use tokio::{
     select,
     sync::mpsc,
     time::{self, Instant},
-};
-use tpower::{
-    de::IORegistry,
-    ffi::smc::{SMCConnection, SMCPowerData, SMCReadSensor},
-    provider::{read_mac_ioreg, MacBatteryError, NormalizedResource},
 };
 
 use crate::{
@@ -315,7 +315,7 @@ pub fn setup_sender_with_events<R: Runtime>(app: &impl Manager<R>) {
 )]
 mod tests {
     use super::*;
-    use tpower::{
+    use powrful_core::{
         de::{IORegistry, PowerTelemetryData},
         ffi::smc::SMCPowerData,
     };
