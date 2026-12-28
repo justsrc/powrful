@@ -37,7 +37,7 @@ tauri = { version = "2", features = [
 tauri-plugin-opener = "2"
 tauri-plugin-positioner = { version = "2.0.0", features = [ "tray-icon" ] }
 tauri-plugin-notification = "2"
-tauri-plugin-pinia = "0.10"
+tauri-plugin-pinia = "5.0"
 tauri-plugin-log = "2"
 tauri-plugin-nspopover = { git = "https://github.com/freethinkel/tauri-nspopover-plugin.git", rev = "6bc79c7f398299bd3b4fdefa0742fedc84664af0", version = "3.0.0" }
 serde.workspace = true

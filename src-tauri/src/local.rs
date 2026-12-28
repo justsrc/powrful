@@ -214,18 +214,18 @@ pub fn start_sender<R: Runtime>(
 
     let mut current_interval = Duration::from_millis(
         app.pinia()
-            .try_get::<u64>("preference", "updateInterval")
+            .get::<u64>("preference", "updateInterval")
             .unwrap_or(DEFAULT_INTERVAL_MS),
     )
     .clamp(MIN_INTERVAL, MAX_INTERVAL);
     let mut timer = make_interval(current_interval);
     let mut status_bar_item = app
         .pinia()
-        .try_get::<StatusBarItem>("preference", "statusBarItem")
+        .get::<StatusBarItem>("preference", "statusBarItem")
         .unwrap_or_default();
     let mut show_charging = app
         .pinia()
-        .try_get::<bool>("preference", "statusBarShowCharging")
+        .get::<bool>("preference", "statusBarShowCharging")
         .unwrap_or(true);
 
     async_runtime::spawn(async move {
