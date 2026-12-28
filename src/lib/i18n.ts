@@ -1,4 +1,5 @@
 import type { UseTimeAgoOptions } from '@vueuse/core'
+import { useIntervalFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
 export function useTimeAgoOptions(short = false): UseTimeAgoOptions<false> {
@@ -11,7 +12,7 @@ export function useTimeAgoOptions(short = false): UseTimeAgoOptions<false> {
   return {
     rounding: 'floor',
     showSecond: true,
-    updateInterval: 1000,
+    scheduler: cb => useIntervalFn(cb, 1000),
     // a month
     max: 1000 * 3600 * 24 * 30,
     messages: {
