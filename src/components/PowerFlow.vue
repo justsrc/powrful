@@ -1,5 +1,5 @@
 <script setup lang="tsx">
-import { Battery, CloudLightningIcon, Cpu, Laptop, Monitor, Smartphone } from 'lucide-vue-next'
+import { Battery, CloudLightningIcon, Cpu, Laptop, Monitor, Smartphone } from '@lucide/vue'
 import CommonTooltip from './CommonTooltip.vue'
 
 const formatter = new Intl.NumberFormat('en-US', {

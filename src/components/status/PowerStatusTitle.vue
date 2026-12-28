@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { ArrowUpDown } from '@lucide/vue'
 import { addSeconds, format } from 'date-fns'
-import { ArrowUpDown } from 'lucide-vue-next'
 
 const power = usePower()
 const rawData = usePowerRaw()

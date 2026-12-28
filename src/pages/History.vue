@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ChargingHistory } from '@/bindings'
-import { Info } from 'lucide-vue-next'
+import { Info } from '@lucide/vue'
 import { events } from '@/bindings'
 import { useHistory } from '@/composables/useHistory'
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { ChevronLeft, History, SettingsIcon } from '@lucide/vue'
 import { LaptopIcon, MobileIcon } from '@radix-icons/vue'
-import { ChevronLeft, History, SettingsIcon } from 'lucide-vue-next'
 import { commands } from '@/bindings'
 
 const tab = useTab()

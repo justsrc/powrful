@@ -30,6 +30,7 @@
     "format:check": "cargo fmt --all --check && eslint ."
   },
   "dependencies": {
+    "@lucide/vue": "^1.96.0",
     "@number-flow/vue": "^0.3.4",
     "@radix-icons/vue": "^1.0.0",
     "@tauri-apps/api": "^2.13.0",
@@ -45,7 +46,6 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
-    "lucide-vue-next": "^0.469.0",
     "pinia": "^4.1.1",
     "radix-vue": "^1.9.17",
     "tailwind-merge": "^2.6.2",

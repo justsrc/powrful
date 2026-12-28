@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BatteryCharging, BatteryFull, BatteryLow, BatteryMedium } from 'lucide-vue-next'
+import { BatteryCharging, BatteryFull, BatteryLow, BatteryMedium } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { formatChargingDuration } from '@/lib/format'
 
