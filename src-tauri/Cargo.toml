@@ -1,6 +1,6 @@
 [package]
 name = "powrful"
-version = "0.2.2"
+version = "0.1.0"
 description = "Monitoring power usage of mac and iOS devices"
 authors = [ "Samuel Lyon", "Justin Jacob" ]
 edition = "2021"
