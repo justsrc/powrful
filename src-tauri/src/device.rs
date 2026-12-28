@@ -9,16 +9,16 @@ use std::{
 use derive_more::derive::Deref;
 use powrful_core::{
     ffi::{
-        core_foundation::runloop::CFRunLoopRun,
-        wrapper::{Device, ServiceConnection},
         AMDeviceNotificationCallbackInfo, AMDeviceNotificationSubscribe,
         AMDeviceNotificationUnsubscribe, Action, InterfaceType,
+        core_foundation::runloop::CFRunLoopRun,
+        wrapper::{Device, ServiceConnection},
     },
-    provider::{remote::get_device_ioreg, NormalizedResource},
+    provider::{NormalizedResource, remote::get_device_ioreg},
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{async_runtime, AppHandle, Manager};
+use tauri::{AppHandle, Manager, async_runtime};
 use tauri_specta::Event;
 use tokio::{select, sync::mpsc, task::spawn_blocking, time};
 

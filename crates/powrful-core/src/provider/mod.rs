@@ -7,20 +7,20 @@ use std::{
 };
 
 use core_foundation::{
-    base::{kCFAllocatorDefault, mach_port_t, TCFType},
+    base::{TCFType, kCFAllocatorDefault, mach_port_t},
     dictionary::{CFDictionary, CFMutableDictionaryRef},
 };
 use derive_more::Add;
 use io_kit_sys::{
-    ret::kIOReturnSuccess, IOMasterPort, IOObjectRelease, IORegistryEntryCreateCFProperties,
-    IOServiceGetMatchingService, IOServiceMatching,
+    IOMasterPort, IOObjectRelease, IORegistryEntryCreateCFProperties, IOServiceGetMatchingService,
+    IOServiceMatching, ret::kIOReturnSuccess,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    de::{repr, IORegistry},
-    ffi::{smc::SMCPowerData, InterfaceType},
-    util::{dict_into, DictParseError},
+    de::{IORegistry, repr},
+    ffi::{InterfaceType, smc::SMCPowerData},
+    util::{DictParseError, dict_into},
 };
 
 pub mod remote;

@@ -3,13 +3,12 @@ use std::{error::Error, fs};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use sqlx::{
-    migrate, query, query_as,
+    SqlitePool, migrate, query, query_as,
     sqlite::{SqliteConnectOptions, SqlitePoolOptions, SqliteQueryResult},
-    SqlitePool,
 };
 use tauri::{
-    async_runtime::{self},
     AppHandle, Manager,
+    async_runtime::{self},
 };
 use tokio::task::block_in_place;
 

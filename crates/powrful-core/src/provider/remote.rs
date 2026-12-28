@@ -3,9 +3,9 @@ use thiserror::Error;
 
 use crate::{
     cfdic,
-    de::{repr, IORegistry},
+    de::{IORegistry, repr},
     ffi::wrapper::ServiceConnection,
-    util::{dict_into, DictParseError},
+    util::{DictParseError, dict_into},
 };
 
 #[derive(Debug, Error)]

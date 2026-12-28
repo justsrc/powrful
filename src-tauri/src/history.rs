@@ -7,7 +7,7 @@ use powrful_core::{
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use sqlx::SqlitePool;
-use tauri::{async_runtime, AppHandle, Manager};
+use tauri::{AppHandle, Manager, async_runtime};
 use tauri_specta::{Event, TypedEvent};
 use tokio::sync::mpsc;
 
@@ -62,7 +62,7 @@ fn summrize_history(
 ) -> Option<ChargingHistory> {
     let name = match typ {
         DeviceType::Local => get_mac_name(),
-        DeviceType::Remote(ref udid) => app
+        DeviceType::Remote(udid) => app
             .state::<DeviceState>()
             .read()
             .ok()
@@ -109,7 +109,7 @@ fn summarize_stages(
         name,
         udid: match typ {
             DeviceType::Local => "local".to_string(),
-            DeviceType::Remote(ref udid) => udid.clone(),
+            DeviceType::Remote(udid) => udid.clone(),
         },
         from_level,
         end_level,
@@ -224,10 +224,10 @@ impl HistoryRecorderState {
         };
 
         let should_stage = if stage_full_endpoint {
-            if let Some(last) = state.samples.last() {
-                if data.last_update <= last.data.last_update {
-                    data.last_update = last.data.last_update + 1;
-                }
+            if let Some(last) = state.samples.last()
+                && data.last_update <= last.data.last_update
+            {
+                data.last_update = last.data.last_update + 1;
             }
             true
         } else {
@@ -346,9 +346,11 @@ mod tests {
 
         assert_eq!(staged.first().unwrap().data.last_update, 100);
         assert_eq!(staged.last().unwrap().data.last_update, 107);
-        assert!(staged
-            .windows(2)
-            .all(|window| window[0].data.last_update < window[1].data.last_update));
+        assert!(
+            staged
+                .windows(2)
+                .all(|window| window[0].data.last_update < window[1].data.last_update)
+        );
     }
 
     #[test]
@@ -376,19 +378,27 @@ mod tests {
     fn recorder_preserves_samples_across_clock_rollback_and_deduplicates_raw_timestamps() {
         let mut recorder = HistoryRecorderState::default();
 
-        assert!(recorder
-            .push(&DeviceType::Local, charging_sample(40, 200, true))
-            .is_none());
-        assert!(recorder
-            .push(&DeviceType::Local, charging_sample(50, 150, true))
-            .is_none());
+        assert!(
+            recorder
+                .push(&DeviceType::Local, charging_sample(40, 200, true))
+                .is_none()
+        );
+        assert!(
+            recorder
+                .push(&DeviceType::Local, charging_sample(50, 150, true))
+                .is_none()
+        );
         // Duplicate raw timestamp during rollback does not add a duplicate sample.
-        assert!(recorder
-            .push(&DeviceType::Local, charging_sample(50, 150, true))
-            .is_none());
-        assert!(recorder
-            .push(&DeviceType::Local, charging_sample(60, 152, true))
-            .is_none());
+        assert!(
+            recorder
+                .push(&DeviceType::Local, charging_sample(50, 150, true))
+                .is_none()
+        );
+        assert!(
+            recorder
+                .push(&DeviceType::Local, charging_sample(60, 152, true))
+                .is_none()
+        );
 
         let finalized = recorder
             .push(&DeviceType::Local, charging_sample(100, 154, true))
@@ -399,23 +409,29 @@ mod tests {
         assert_eq!(summary.from_level, 40);
         assert_eq!(summary.end_level, 100);
         assert_eq!(summary.duration, 3);
-        assert!(summary
-            .detail
-            .curve
-            .windows(2)
-            .all(|w| w[0].last_update < w[1].last_update));
+        assert!(
+            summary
+                .detail
+                .curve
+                .windows(2)
+                .all(|w| w[0].last_update < w[1].last_update)
+        );
     }
 
     #[test]
     fn recorder_stages_full_endpoint_when_charging_flips_false_on_same_tick() {
         let mut recorder = HistoryRecorderState::default();
 
-        assert!(recorder
-            .push(&DeviceType::Local, charging_sample(80, 100, true))
-            .is_none());
-        assert!(recorder
-            .push(&DeviceType::Local, charging_sample(99, 105, true))
-            .is_none());
+        assert!(
+            recorder
+                .push(&DeviceType::Local, charging_sample(80, 100, true))
+                .is_none()
+        );
+        assert!(
+            recorder
+                .push(&DeviceType::Local, charging_sample(99, 105, true))
+                .is_none()
+        );
 
         let finalized = recorder
             .push(&DeviceType::Local, charging_sample(100, 105, false))
@@ -431,11 +447,15 @@ mod tests {
     #[test]
     fn recorder_does_not_start_session_already_at_full_charge() {
         let mut recorder = HistoryRecorderState::default();
-        assert!(recorder
-            .push(&DeviceType::Local, charging_sample(100, 100, true))
-            .is_none());
-        assert!(recorder
-            .push(&DeviceType::Local, charging_sample(100, 102, false))
-            .is_none());
+        assert!(
+            recorder
+                .push(&DeviceType::Local, charging_sample(100, 100, true))
+                .is_none()
+        );
+        assert!(
+            recorder
+                .push(&DeviceType::Local, charging_sample(100, 102, false))
+                .is_none()
+        );
     }
 }

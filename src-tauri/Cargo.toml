@@ -3,7 +3,7 @@ name = "powrful"
 version = "0.1.0"
 description = "Monitoring power usage of mac and iOS devices"
 authors = [ "Samuel Lyon", "Justin Jacob" ]
-edition = "2021"
+edition = "2024"
 rust-version = "1.94"
 license = "MIT"
 

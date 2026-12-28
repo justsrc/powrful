@@ -3,11 +3,11 @@ use std::time::Duration;
 use powrful_core::{
     de::IORegistry,
     ffi::smc::{SMCConnection, SMCPowerData, SMCReadSensor},
-    provider::{read_mac_ioreg, MacBatteryError, NormalizedResource},
+    provider::{MacBatteryError, NormalizedResource, read_mac_ioreg},
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{async_runtime, Manager, Runtime};
+use tauri::{Manager, Runtime, async_runtime};
 use tauri_plugin_pinia::ManagerExt;
 use tauri_specta::Event;
 use tokio::{

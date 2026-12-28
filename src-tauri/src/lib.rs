@@ -1,11 +1,11 @@
 use std::collections::HashSet;
 
-use database::{setup_database, ChargingHistory};
-use device::{setup_device_listener, start_device_sender, DevicePowerTickEvent, DeviceState};
+use database::{ChargingHistory, setup_database};
+use device::{DevicePowerTickEvent, DeviceState, setup_device_listener, start_device_sender};
 use event::{DeviceEvent, PowerUpdatedEvent, PreferenceEvent, Theme, WindowLoadedEvent};
 use ext::WebviewWindowExt;
-use history::{setup_history_recorder, ChargingHistoryDetail, HistoryRecordedEvent};
-use local::{setup_sender_with_events, PowerTickEvent};
+use history::{ChargingHistoryDetail, HistoryRecordedEvent, setup_history_recorder};
+use local::{PowerTickEvent, setup_sender_with_events};
 use menu::setup_menu;
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark,
