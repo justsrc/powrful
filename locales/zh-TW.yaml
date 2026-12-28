@@ -72,6 +72,7 @@ settings:
   build: 建置
   license: 授權條款
   author: 作者
+  authors: 作者
 
 time:
   minute: 分鐘

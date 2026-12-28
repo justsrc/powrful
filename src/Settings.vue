@@ -350,10 +350,12 @@ function SettingsSection(props: SettingsSectionProps) {
       </div>
       <div>
         <div class="text-sm font-medium text-muted-foreground">
-          {{ $t('settings.author') }}
+          {{ $t('settings.authors') }}
         </div>
         <div class="text-sm">
           Samuel Lyon
+          <br>
+          Justin Jacob
         </div>
       </div>
     </div>
