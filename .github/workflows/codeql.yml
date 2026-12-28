@@ -30,6 +30,12 @@ jobs:
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           languages: javascript-typescript
+          # The extractor emits parse diagnostics for Vue SFCs (37 results on
+          # every run) and cannot analyze them reliably, so exclude them.
+          # TypeScript files (composables, stores, lib) remain analyzed.
+          config: |
+            paths-ignore:
+              - '**/*.vue'
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
