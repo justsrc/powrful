@@ -28,9 +28,11 @@ jobs:
 
       # The extractor ignores paths-ignore for Vue files and emits parse
       # diagnostics for them on every run, so remove them from this
-      # ephemeral checkout. TypeScript files remain analyzed.
+      # ephemeral checkout and stage the deletions: overlay analysis
+      # computes changed files from the git index. TypeScript files
+      # remain analyzed.
       - name: Remove Vue components from the analyzed checkout
-        run: find src -name '*.vue' -delete
+        run: find src -name '*.vue' -delete && git add -A src
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
