@@ -4,7 +4,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, Runtime,
 };
-use tauri_plugin_nspopover::{AppExt, WindowExt as _};
+use tauri_plugin_nspopover::{AppExt, ToPopoverOptions, WindowExt as _};
 use tauri_plugin_pinia::ManagerExt;
 use tauri_specta::Event;
 
@@ -39,7 +39,9 @@ pub fn setup_tray_icon<R: Runtime>(app: &impl Manager<R>) -> tauri::Result<()> {
     // registering click handlers.
     app.popover_window()
         .ok_or(tauri::Error::WindowNotFound)?
-        .to_popover();
+        .to_popover(ToPopoverOptions {
+            is_fullsize_content: false,
+        });
 
     set_monospaced_status_bar_font(app.app_handle());
     // Re-sync TrayTarget dimensions after switching the button font so hit
