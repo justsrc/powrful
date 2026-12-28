@@ -79,7 +79,7 @@ onUnmounted(() => observer?.disconnect())
     <slot />
   </TabsList>
   <div
-    class="absolute rounded-md bg-background shadow-sm"
+    class="absolute rounded-md bg-background shadow-xs"
     :class="transitionClass"
     :style
   />

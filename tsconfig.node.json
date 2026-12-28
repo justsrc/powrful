@@ -10,7 +10,6 @@
     "vite.config.ts",
     "vite-shared.ts",
     "vitest.config.ts",
-    "bump.config.ts",
-    "tailwind.config.ts"
+    "bump.config.ts"
   ]
 }
