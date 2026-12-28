@@ -1,0 +1,9 @@
+verifyDepsBeforeRun: false
+allowBuilds:
+  esbuild: true
+  lefthook: true
+  vue-demi: true
+overrides:
+  glob@13: ^14.0.6
+  minimatch@10: ^11.0.8
+  minimatch@9: ^11.0.8
