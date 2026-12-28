@@ -42,7 +42,9 @@ const power = usePower()
 
 const efficiencyLossMw = computed(() => {
   const loss = power.value.efficiencyLoss
-  return Number.isFinite(loss) && loss > 0 ? Math.round(loss * 1000) : 0
+  return Number.isFinite(loss) && loss > 0
+    ? Math.round(loss * 1000)
+    : 0
 })
 
 const isBatteryIdle = computed(() =>

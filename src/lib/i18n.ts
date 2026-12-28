@@ -31,7 +31,9 @@ export function useTimeAgoOptions(short = false): UseTimeAgoOptions<false> {
     },
     fullDateFormatter(date) {
       return d(date, {
-        year: date.getFullYear () !== new Date().getFullYear() ? 'numeric' : undefined,
+        year: date.getFullYear () !== new Date().getFullYear()
+          ? 'numeric'
+          : undefined,
         month: 'long',
         day: 'numeric',
       })

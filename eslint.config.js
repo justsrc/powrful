@@ -3,11 +3,14 @@ import antfu from '@antfu/eslint-config'
 export default antfu({
   ignores: ['src/bindings.ts', 'src-tauri/**'],
   rules: {
-    'vue/max-attributes-per-line': ['warn', {
-      singleline: {
-        max: 3,
+    'vue/max-attributes-per-line': [
+      'warn',
+      {
+        singleline: {
+          max: 3,
+        },
       },
-    }],
+    ],
   },
 }, [
   {

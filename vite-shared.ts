@@ -22,7 +22,12 @@ export const sharedPlugins: PluginOption[] = [
     ],
   }),
   autoImport({
-    imports: ['vue', 'pinia', '@vueuse/core', 'vue-router'],
+    imports: [
+      'vue',
+      'pinia',
+      '@vueuse/core',
+      'vue-router',
+    ],
     dirsScanOptions: {
       types: true,
     },

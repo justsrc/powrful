@@ -1,4 +1,5 @@
-import { type ChargingHistory, commands, type Result } from '@/bindings'
+import type { ChargingHistory, Result } from '@/bindings'
+import { commands } from '@/bindings'
 
 function useAsyncData<T>(promiseFn: () => Promise<Result<T, string>>) {
   const data = ref<T | null>(null)

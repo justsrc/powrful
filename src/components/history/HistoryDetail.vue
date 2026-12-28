@@ -55,7 +55,9 @@ const durationText = computed(() => {
     end: props.timestamp * 1000 + props.chargingTime * 1000,
   })
   return formatDuration(duration, {
-    format: props.chargingTime < 60 ? ['seconds'] : ['hours', 'minutes'],
+    format: props.chargingTime < 60
+      ? ['seconds']
+      : ['hours', 'minutes'],
     locale: shortEnDistanceLocale,
   }) || '—'
 })

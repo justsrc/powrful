@@ -84,7 +84,9 @@ function SettingsItem(props: SettingsItemProps, { slots }: SetupContext) {
           </span>
         </div>
       </div>
-      {slots.default ? slots.default() : null}
+      {slots.default
+        ? slots.default()
+        : null}
     </div>
   )
 }

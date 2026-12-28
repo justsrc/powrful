@@ -2,7 +2,7 @@
 import type { BulletLegendItemInterface } from '@unovis/ts'
 import { VisBulletLegend } from '@unovis/vue'
 
-const props = withDefaults(defineProps<{ items: BulletLegendItemInterface[] }>(), {
+const props = withDefaults(defineProps<{ items?: BulletLegendItemInterface[] }>(), {
   items: () => [],
 })
 
@@ -31,7 +31,9 @@ function onLegendItemClick(d: BulletLegendItemInterface, i: number) {
   }
   else {
     // apply selection, set other item as inactive
-    emits('update:items', props.items.map(item => item.name === d.name ? ({ ...d, inactive: false }) : { ...item, inactive: true }))
+    emits('update:items', props.items.map(item => item.name === d.name
+      ? ({ ...d, inactive: false })
+      : { ...item, inactive: true }))
   }
 }
 </script>

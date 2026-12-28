@@ -13,7 +13,10 @@ export default defineConfig(async mode => ({
   plugins: sharedPlugins,
   css: {
     postcss: {
-      plugins: [tailwind(), autoprefixer()],
+      plugins: [
+        tailwind(),
+        autoprefixer(),
+      ],
     },
   },
   resolve: {

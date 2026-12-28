@@ -51,12 +51,15 @@ const handle = watchEffect(() => {
     parts: Object.entries(parts)
       .map(([key, value]) => {
         const { left, rank } = offsets[key]
-        return [key, {
-          value,
-          left: left / sum,
-          color: colors[rank],
-          locale: localeMap.value[key as keyof UnwrapRef<typeof localeMap>],
-        }]
+        return [
+          key,
+          {
+            value,
+            left: left / sum,
+            color: colors[rank],
+            locale: localeMap.value[key as keyof UnwrapRef<typeof localeMap>],
+          },
+        ]
       }),
     sum,
   }
@@ -65,7 +68,9 @@ const handle = watchEffect(() => {
 const hovered = ref<string | null>(null)
 
 watchEffect(() => {
-  hovered.value ? handle.pause() : handle.resume()
+  hovered.value
+    ? handle.pause()
+    : handle.resume()
 })
 </script>
 
