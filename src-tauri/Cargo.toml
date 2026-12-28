@@ -2,7 +2,7 @@
 name = "powerflow"
 version = "0.2.2"
 description = "Monitoring power usage of mac and iOS devices"
-authors = [ "Samuel Lyon" ]
+authors = [ "Samuel Lyon", "Justin Jacob" ]
 edition = "2021"
 rust-version = "1.94"
 license = "MIT"

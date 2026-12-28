@@ -68,6 +68,7 @@ settings:
   build: 构建
   license: 许可证
   author: 作者
+  authors: 作者
   version: 版本
 
 time:

@@ -73,6 +73,7 @@ settings:
   build: Build
   license: License
   author: Author
+  authors: Authors
 
 time:
   minute: minute|minute|minutes

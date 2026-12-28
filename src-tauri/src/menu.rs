@@ -36,7 +36,10 @@ pub fn setup_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let app_menu = SubmenuBuilder::new(app, "Powrful")
         .about(Some(
             AboutMetadataBuilder::new()
-                .authors(Some(vec!["Samuel Lyon.".to_string()]))
+                .authors(Some(vec![
+                    "Samuel Lyon".to_string(),
+                    "Justin Jacob".to_string(),
+                ]))
                 .license(Some("MIT"))
                 .version(Some(env!("CARGO_PKG_VERSION")))
                 .build(),

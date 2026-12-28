@@ -53,7 +53,7 @@ xattr -dr com.apple.quarantine /Applications/Powrful.app
 
 ## Acknowledgements
 
-Powrful is a fork of [Powerflow](https://github.com/lzt1008/powerflow) by [lzt1008](https://github.com/lzt1008).
+Powrful is a fork of [Powerflow](https://github.com/lzt1008/powerflow), originally created by Samuel Lyon ([lzt1008](https://github.com/lzt1008)). See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the full list of contributors.
 
 ## License
 
