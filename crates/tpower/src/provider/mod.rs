@@ -15,13 +15,12 @@ use io_kit_sys::{
     ret::kIOReturnSuccess, IOMasterPort, IOObjectRelease, IORegistryEntryCreateCFProperties,
     IOServiceGetMatchingService, IOServiceMatching,
 };
-use ratatui::widgets::SparklineBar;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     de::{repr, IORegistry},
     ffi::{smc::SMCPowerData, InterfaceType},
-    util::{dict_into, skip_until, DictParseError},
+    util::{dict_into, DictParseError},
 };
 
 pub mod remote;
@@ -69,6 +68,7 @@ pub struct NormalizedData {
 }
 
 impl NormalizedData {
+    #[must_use]
     pub fn max_with(self, other: &Self) -> Self {
         Self {
             system_in: self.system_in.max(other.system_in),
@@ -93,6 +93,11 @@ impl NormalizedData {
 impl Div<f32> for NormalizedData {
     type Output = Self;
 
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        reason = "rounded battery percentage always fits i32"
+    )]
     fn div(self, rhs: f32) -> Self::Output {
         if rhs == 0.0 || !rhs.is_finite() {
             return Self::default();
@@ -130,6 +135,10 @@ struct ResolvedCapacities {
     percentage: f32,
 }
 
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "capacity values are small battery charges (mAh); f32 is exact here"
+)]
 fn resolved_capacities(io: &IORegistry) -> ResolvedCapacities {
     let battery = io.battery_data.as_ref();
     let current = battery
@@ -141,9 +150,10 @@ fn resolved_capacities(io: &IORegistry) -> ResolvedCapacities {
                         .filter(|&capacity| capacity >= 0)
                 })
         })
-        .or(io
-            .apple_raw_current_capacity
-            .filter(|&capacity| capacity >= 0));
+        .or_else(|| {
+            io.apple_raw_current_capacity
+                .filter(|&capacity| capacity >= 0)
+        });
     let max = battery
         .and_then(|data| {
             data.full_charge_capacity
@@ -171,16 +181,24 @@ fn resolved_capacities(io: &IORegistry) -> ResolvedCapacities {
     }
 }
 
-/// Apple SmartBattery / SMBus unknown-time sentinel (0xFFFF minutes).
+/// Apple `SmartBattery` / `SMBus` unknown-time sentinel (0xFFFF minutes).
 const UNKNOWN_TIME_REMAINING_MINUTES: i32 = u16::MAX as i32;
 
-fn duration_from_minutes_i32(minutes: i32) -> Option<Duration> {
+#[allow(
+    clippy::cast_sign_loss,
+    reason = "guarded by the minutes > 0 check above the cast"
+)]
+const fn duration_from_minutes_i32(minutes: i32) -> Option<Duration> {
     if minutes <= 0 || minutes >= UNKNOWN_TIME_REMAINING_MINUTES {
         return None;
     }
     Some(Duration::from_secs(minutes as u64 * 60))
 }
 
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "sentinel constant comparing in f32 is the existing behavior"
+)]
 fn duration_from_minutes_f32(minutes: f32) -> Option<Duration> {
     if !minutes.is_finite() || minutes <= 0.0 || minutes >= UNKNOWN_TIME_REMAINING_MINUTES as f32 {
         return None;
@@ -201,16 +219,13 @@ fn is_external_connected(io: &IORegistry, smc: Option<&SMCPowerData>) -> bool {
     if io.is_charging {
         return true;
     }
-    match io.external_connected {
-        Some(connected) => connected,
-        None => {
-            io.adapter_details.watts.is_some_and(|watts| watts > 0)
-                || io.ptd().is_some_and(|data| data.system_power_in > 0)
-                || smc.is_some_and(|data| {
-                    data.is_charging() || data.delivery_rate.is_some_and(|rate| rate > 0.1)
-                })
-        }
-    }
+    io.external_connected.unwrap_or_else(|| {
+        io.adapter_details.watts.is_some_and(|watts| watts > 0)
+            || io.ptd().is_some_and(|data| data.system_power_in > 0)
+            || smc.is_some_and(|data| {
+                data.is_charging() || data.delivery_rate.is_some_and(|rate| rate > 0.1)
+            })
+    })
 }
 
 fn resolved_adapter_name(io: &IORegistry, external_connected: bool) -> Option<String> {
@@ -228,7 +243,9 @@ fn resolved_adapter_name(io: &IORegistry, external_connected: bool) -> Option<St
 fn now_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_secs() as i64)
+        .map_or(0, |duration| {
+            i64::try_from(duration.as_secs()).unwrap_or(i64::MAX)
+        })
 }
 
 fn update_time_or_now(update_time: i64) -> i64 {
@@ -256,6 +273,14 @@ fn smc_time_remain(smc: &SMCPowerData, is_charging: bool) -> Option<Duration> {
     .and_then(duration_from_minutes_f32)
 }
 
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "i64 milliwatt-scale telemetry values are far below f32 exact-integer range"
+)]
+#[allow(
+    clippy::option_if_let_else,
+    reason = "the SMC match has two large arms; map_or_else would obscure them"
+)]
 fn normalized_from_sources(io: &IORegistry, smc: Option<&SMCPowerData>) -> NormalizedResource {
     let capacities = resolved_capacities(io);
     let external_connected = is_external_connected(io, smc);
@@ -362,7 +387,7 @@ impl From<(&IORegistry, &SMCPowerData)> for NormalizedResource {
     }
 }
 
-fn smc_has_battery_keys(smc: &SMCPowerData) -> bool {
+const fn smc_has_battery_keys(smc: &SMCPowerData) -> bool {
     smc.battery_rate.is_some()
         || smc.full_charge_capacity.is_some()
         || smc.current_capacity.is_some()
@@ -408,23 +433,29 @@ impl From<&SMCPowerData> for NormalizedResource {
 impl NormalizedResource {
     /// Build a local sample from whichever telemetry sources are present, so
     /// desktop Macs without `AppleSmartBattery` still receive SMC readings.
+    #[must_use]
     pub fn local(io: Option<&IORegistry>, smc: Option<&SMCPowerData>) -> Self {
-        match io {
-            Some(io) => {
+        io.map_or_else(
+            || {
+                smc.map_or_else(
+                    || Self {
+                        is_local: true,
+                        last_update: now_secs(),
+                        ..Default::default()
+                    },
+                    Self::from,
+                )
+            },
+            |io| {
                 let mut resource = normalized_from_sources(io, smc);
                 resource.is_local = true;
                 resource
-            }
-            None => smc.map(Self::from).unwrap_or_else(|| Self {
-                is_local: true,
-                last_update: now_secs(),
-                ..Default::default()
-            }),
-        }
+            },
+        )
     }
 }
 
-/// Errors returned while reading local `AppleSmartBattery` IORegistry state.
+/// Errors returned while reading local `AppleSmartBattery` `IORegistry` state.
 #[derive(Debug, thiserror::Error)]
 pub enum MacBatteryError {
     #[error("could not get master port")]
@@ -439,7 +470,7 @@ pub enum MacBatteryError {
 
 fn get_mac_ioreg_dict_typed() -> Result<CFDictionary, MacBatteryError> {
     let mut master_port: mach_port_t = 0;
-    if unsafe { IOMasterPort(0, &mut master_port) } != 0 {
+    if unsafe { IOMasterPort(0, &raw mut master_port) } != 0 {
         return Err(MacBatteryError::MasterPort);
     }
     let name = CString::new("AppleSmartBattery").unwrap();
@@ -452,7 +483,7 @@ fn get_mac_ioreg_dict_typed() -> Result<CFDictionary, MacBatteryError> {
 
     let mut properties: CFMutableDictionaryRef = null_mut();
     let status = unsafe {
-        IORegistryEntryCreateCFProperties(service, &mut properties, kCFAllocatorDefault, 0)
+        IORegistryEntryCreateCFProperties(service, &raw mut properties, kCFAllocatorDefault, 0)
     };
     unsafe { IOObjectRelease(service) };
     if status != kIOReturnSuccess || properties.is_null() {
@@ -462,15 +493,27 @@ fn get_mac_ioreg_dict_typed() -> Result<CFDictionary, MacBatteryError> {
     unsafe { Ok(CFDictionary::wrap_under_create_rule(properties)) }
 }
 
+/// Reads the Mac `IORegistry` properties dictionary.
+///
+/// # Errors
+/// Returns an error if reading the `IORegistry` dictionary fails.
 pub fn get_mac_ioreg_dict() -> anyhow::Result<CFDictionary> {
     Ok(get_mac_ioreg_dict_typed()?)
 }
 
+/// Reads and parses the Mac `IORegistry` battery properties.
+///
+/// # Errors
+/// Returns [`MacBatteryError`] if reading or parsing the `IORegistry` fails.
 pub fn read_mac_ioreg() -> Result<IORegistry, MacBatteryError> {
     let dic = get_mac_ioreg_dict_typed()?;
     Ok(dict_into::<repr::IORegistry>(dic)?.into())
 }
 
+/// Reads and parses the Mac `IORegistry` battery properties.
+///
+/// # Errors
+/// Returns an error if reading or parsing the `IORegistry` fails.
 pub fn get_mac_ioreg() -> anyhow::Result<IORegistry> {
     let dic = get_mac_ioreg_dict()?;
     parse_mac_ioreg(dic)
@@ -514,6 +557,11 @@ pub struct PowerStatistic {
 }
 
 impl PowerStatistic {
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "history buckets are whole-lane magnitudes; float-to-int casts saturate"
+    )]
     pub fn update(&mut self, battery_power: f32, input_power: f32, system_power: f32) {
         if battery_power > self.max_battery_power {
             self.max_battery_power = battery_power;
@@ -542,27 +590,13 @@ impl PowerStatistic {
             self.system_history.pop_front();
         }
     }
-
-    pub fn battery_history(&self, width: usize) -> Vec<SparklineBar> {
-        skip_until(self.battery_history.iter(), width)
-            .map(|v| SparklineBar::from(*v))
-            .collect()
-    }
-
-    pub fn input_history(&self, width: usize) -> Vec<SparklineBar> {
-        skip_until(self.input_history.iter(), width)
-            .map(|v| SparklineBar::from(*v))
-            .collect()
-    }
-
-    pub fn system_history(&self, width: usize) -> Vec<SparklineBar> {
-        skip_until(self.system_history.iter(), width)
-            .map(|v| SparklineBar::from(*v))
-            .collect()
-    }
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::float_cmp,
+    reason = "assertions compare computed values against exact expected fixtures"
+)]
 mod tests {
     use super::*;
     use crate::de::BatteryData;
@@ -887,7 +921,7 @@ mod tests {
         };
         assert_eq!(
             NormalizedResource::from(&valid_io).time_remain,
-            Duration::from_secs(42 * 60)
+            Duration::from_mins(42)
         );
         let valid_smc = SMCPowerData {
             time_to_empty: Some(19.0),
@@ -896,7 +930,7 @@ mod tests {
         };
         assert_eq!(
             NormalizedResource::from((&valid_io, &valid_smc)).time_remain,
-            Duration::from_secs(19 * 60)
+            Duration::from_mins(19)
         );
     }
 

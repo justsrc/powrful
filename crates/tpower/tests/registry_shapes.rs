@@ -2,6 +2,12 @@
 // 326b3517925567292ab30908d067638f932b0587, MeasuredValues/AppleSmartBattery.
 // Identifiers omitted; text-dump IsCharging 0/1 restored to CFBoolean.
 // M5 Pro/macOS 27 fixture captured locally on 2026-10-31.
+#![allow(
+    clippy::cast_precision_loss,
+    clippy::float_cmp,
+    reason = "capacity values are small ints; assertions use exact fixtures"
+)]
+
 use tpower::{
     de::{repr, IORegistry},
     provider::NormalizedResource,
@@ -29,7 +35,10 @@ fn legacy_m4_and_m5_and_nested_m2_and_m5_capacities() {
         assert!(r.design_capacity > 100, "{r:?}");
         assert!((0.0..=100.0).contains(&r.absolute_battery_level));
         assert!(
-            (r.absolute_battery_level - current as f32 / r.max_capacity as f32 * 100.).abs() < 0.01
+            (current as f32 / r.max_capacity as f32)
+                .mul_add(-100., r.absolute_battery_level)
+                .abs()
+                < 0.01
         );
     }
 }

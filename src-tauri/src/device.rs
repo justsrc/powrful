@@ -40,40 +40,47 @@ pub struct DeviceMessage {
     action: Action,
 }
 
+#[must_use]
+#[allow(
+    clippy::must_use_unit,
+    reason = "signature is dictated by the C notification callback ABI"
+)]
+extern "C" fn device_notification_callback(
+    info: *const AMDeviceNotificationCallbackInfo,
+    context: *mut c_void,
+) {
+    let tx = unsafe { &*(context as *const mpsc::UnboundedSender<DeviceMessage>) };
+    let info = unsafe { &*info };
+    if !matches!(info.action, Action::Attached | Action::Detached) {
+        return;
+    }
+    let device = unsafe { Device::new(info.device) };
+    // Forward synchronously so detach/attach events keep their original order.
+    if tx
+        .send(DeviceMessage {
+            device,
+            action: info.action,
+        })
+        .is_err()
+    {
+        log::warn!("device listener receiver closed");
+    }
+}
+
+#[must_use = "the receiver must be kept alive to receive device events"]
 pub fn start_device_listener() -> mpsc::UnboundedReceiver<DeviceMessage> {
     let (tx, rx) = mpsc::unbounded_channel::<DeviceMessage>();
-
-    extern "C" fn callback(info: *const AMDeviceNotificationCallbackInfo, context: *mut c_void) {
-        let tx = unsafe { &*(context as *const mpsc::UnboundedSender<DeviceMessage>) };
-        let info = unsafe { &*info };
-        if !matches!(info.action, Action::Attached | Action::Detached) {
-            return;
-        }
-        let device = unsafe { Device::new(info.device) };
-        // Forward synchronously so detach/attach events keep their original order.
-        if tx
-            .send(DeviceMessage {
-                device,
-                action: info.action,
-            })
-            .is_err()
-        {
-            log::warn!("device listener receiver closed");
-        }
-    }
 
     spawn_blocking(move || {
         let sender = Box::new(tx);
         let mut subscription = null_mut();
         let result = unsafe {
             AMDeviceNotificationSubscribe(
-                callback,
+                device_notification_callback,
                 0,
                 0,
-                (&*sender as *const mpsc::UnboundedSender<DeviceMessage>)
-                    .cast_mut()
-                    .cast(),
-                &mut subscription,
+                (&raw const *sender).cast_mut().cast(),
+                &raw mut subscription,
             )
         };
         if result != 0 {
@@ -108,6 +115,7 @@ fn emit_device_state(handle: &AppHandle, device: &Device, action: Action) {
     }
 }
 
+#[must_use]
 pub fn start_device_sender(handle: AppHandle) -> async_runtime::JoinHandle<()> {
     let mut rx = start_device_listener();
     let mut timer = time::interval(Duration::from_millis(2000));
@@ -217,6 +225,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::significant_drop_tightening,
+        reason = "the read guard must stay alive across the assertion"
+    )]
     fn unplugging_usb_keeps_wifi_and_removes_the_stale_usb_label() {
         let state = DeviceState::default();
         state.update(event(InterfaceType::USB, Action::Attached));

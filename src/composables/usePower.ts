@@ -1,8 +1,8 @@
-import type { InterfaceType, NormalizedResource } from '@/bindings'
 import type { Reactive } from 'vue'
-import { events } from '@/bindings'
-
+import type { InterfaceType, NormalizedResource } from '@/bindings'
 import { computed, reactive } from 'vue'
+
+import { events } from '@/bindings'
 import { useTab } from './useTab'
 
 const MAX_STATISTICS_LENGTH = 20

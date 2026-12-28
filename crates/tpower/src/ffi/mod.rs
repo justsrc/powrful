@@ -51,7 +51,7 @@ pub enum Action {
 
     /// This notification is delivered in response to
     ///
-    ///   1. A call to am::DeviceNotificationUnsubscribe().
+    ///   1. A call to `am::DeviceNotificationUnsubscribe()`.
     ///   2. An error occurred on one of the underlying notification systems
     ///      (i.e. usbmuxd or mDNSResponder crashed or stopped responding).
     ///      Unsubcribing and resubscribing may recover the notification system.

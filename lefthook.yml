@@ -3,7 +3,7 @@ pre-commit:
   commands:
     frontend:
       glob: '*.{ts,tsx,vue,js,mjs,cjs}'
-      run: pnpm exec eslint {staged_files} --fix
+      run: ./node_modules/.bin/eslint {staged_files} --fix
       stage_fixed: true
     rust-fmt:
       glob: '*.rs'
@@ -20,8 +20,8 @@ pre-push:
   parallel: true
   commands:
     typecheck:
-      run: pnpm typecheck
+      run: ./node_modules/.bin/vue-tsc --noEmit && ./node_modules/.bin/tsc --noEmit -p tsconfig.node.json
     frontend-test:
-      run: pnpm exec vitest run
+      run: ./node_modules/.bin/vitest run
     format:
-      run: pnpm format:check
+      run: cargo fmt --all --check && ./node_modules/.bin/eslint .

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { UnwrapRef } from 'vue'
-import { buildPowerBarLayout } from '@/lib/powerBar'
 import { useI18n } from 'vue-i18n'
+import { buildPowerBarLayout } from '@/lib/powerBar'
 
 const power = usePower()
 const { t } = useI18n()

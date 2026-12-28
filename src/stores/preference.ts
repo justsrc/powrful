@@ -1,8 +1,8 @@
 import type { PreferenceEvent, StatusBarItem, Theme } from '@/bindings'
-import { events } from '@/bindings'
-import { DEFAULT_UPDATE_INTERVAL, sanitizePreferences } from '@/lib/preferences'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { events } from '@/bindings'
+import { DEFAULT_UPDATE_INTERVAL, sanitizePreferences } from '@/lib/preferences'
 
 export const usePreference = defineStore('preference', () => {
   const theme = ref<Theme>('system')

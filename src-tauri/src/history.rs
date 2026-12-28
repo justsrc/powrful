@@ -58,7 +58,7 @@ enum DeviceType {
 fn summrize_history(
     app: &AppHandle,
     staged: Vec<ChargingHistoryStage>,
-    typ: DeviceType,
+    typ: &DeviceType,
 ) -> Option<ChargingHistory> {
     let name = match typ {
         DeviceType::Local => get_mac_name(),
@@ -73,9 +73,13 @@ fn summrize_history(
     summarize_stages(staged, typ, name)
 }
 
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "stage count is small; f32 averaging is exact at these magnitudes"
+)]
 fn summarize_stages(
     staged: Vec<ChargingHistoryStage>,
-    typ: DeviceType,
+    typ: &DeviceType,
     name: String,
 ) -> Option<ChargingHistory> {
     let (first, last) = (staged.first()?, staged.last()?);
@@ -89,7 +93,7 @@ fn summarize_stages(
         .data
         .adapter_name
         .clone()
-        .unwrap_or("Unknown".to_string());
+        .unwrap_or_else(|| "Unknown".to_string());
 
     let avg = staged
         .iter()
@@ -152,7 +156,7 @@ fn push_stage(staged: &mut Vec<ChargingHistoryStage>, data: NormalizedResource) 
         log::error!("Failed to serialize charging sample: {err}");
         String::new()
     });
-    staged.push(ChargingHistoryStage { raw, data });
+    staged.push(ChargingHistoryStage { data, raw });
 }
 
 #[derive(Default)]
@@ -198,8 +202,7 @@ impl HistoryRecorderState {
         let was_charging = state
             .samples
             .last()
-            .map(|last| last.data.is_charging)
-            .unwrap_or(false);
+            .is_some_and(|last| last.data.is_charging);
         let unplugged = was_charging && !data.is_charging;
         let already_staging = !state.samples.is_empty();
 
@@ -217,8 +220,7 @@ impl HistoryRecorderState {
             state
                 .samples
                 .last()
-                .map(|last| data.last_update != last.data.last_update)
-                .unwrap_or(true)
+                .is_none_or(|last| data.last_update != last.data.last_update)
         };
 
         let should_stage = if stage_full_endpoint {
@@ -269,7 +271,7 @@ fn spawn_history_recorder(
                 continue;
             };
 
-            let Some(history) = summrize_history(app.app_handle(), taked, typ) else {
+            let Some(history) = summrize_history(app.app_handle(), taked, &typ) else {
                 continue;
             };
 
@@ -282,12 +284,12 @@ fn spawn_history_recorder(
                     );
                 }
                 Err(e) => {
-                    log::error!("history save failed: {:#?}", e);
+                    log::error!("history save failed: {e:#?}");
                 }
             }
 
             HistoryRecordedEvent.emit(&app).unwrap_or_else(|err| {
-                log::error!("Failed to emit HistoryRecordedEvent: {:?}", err)
+                log::error!("Failed to emit HistoryRecordedEvent: {err:?}");
             });
         }
     });
@@ -308,7 +310,7 @@ pub fn setup_history_recorder(app: AppHandle) {
             log::error!("Failed to send DevicePowerTickEvent: {err}");
         }
     });
-    spawn_history_recorder(app.clone(), rx);
+    spawn_history_recorder(app, rx);
 }
 
 #[cfg(test)]
@@ -352,7 +354,7 @@ mod tests {
     #[test]
     fn summary_includes_full_charge_and_handles_clock_rollback() {
         let staged = vec![stage(40, 200), stage(100, 190)];
-        let history = summarize_stages(staged, DeviceType::Local, String::new()).unwrap();
+        let history = summarize_stages(staged, &DeviceType::Local, String::new()).unwrap();
 
         assert_eq!(history.from_level, 40);
         assert_eq!(history.end_level, 100);
@@ -391,7 +393,7 @@ mod tests {
         let finalized = recorder
             .push(&DeviceType::Local, charging_sample(100, 154, true))
             .expect("full charge should finalize session");
-        let summary = summarize_stages(finalized, DeviceType::Local, String::new()).unwrap();
+        let summary = summarize_stages(finalized, &DeviceType::Local, String::new()).unwrap();
 
         assert_eq!(summary.detail.curve.len(), 4);
         assert_eq!(summary.from_level, 40);
@@ -418,7 +420,7 @@ mod tests {
         let finalized = recorder
             .push(&DeviceType::Local, charging_sample(100, 105, false))
             .expect("reaching 100% with is_charging=false should still stage 100%");
-        let summary = summarize_stages(finalized, DeviceType::Local, String::new()).unwrap();
+        let summary = summarize_stages(finalized, &DeviceType::Local, String::new()).unwrap();
 
         assert_eq!(summary.detail.curve.len(), 3);
         assert_eq!(summary.from_level, 80);

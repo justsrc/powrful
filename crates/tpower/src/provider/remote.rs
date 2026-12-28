@@ -18,6 +18,11 @@ pub enum DeviceDataError {
     Parse(#[from] DictParseError),
 }
 
+/// Requests the `IOPMPowerSource` `IORegistry` snapshot from a remote device.
+///
+/// # Errors
+/// Returns [`DeviceDataError`] if sending the request, receiving the
+/// response, or parsing it fails.
 pub fn get_device_ioreg(conn: &ServiceConnection) -> Result<IORegistry, DeviceDataError> {
     unsafe {
         conn.send(

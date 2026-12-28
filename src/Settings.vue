@@ -1,5 +1,9 @@
 <script setup lang="tsx">
 import type { Component, SetupContext } from 'vue'
+import { openUrl } from '@tauri-apps/plugin-opener'
+import { Activity, BadgeInfo, BatteryCharging, CircleDashed, ExternalLink, Eye, EyeOff, Gauge, Languages, Moon, Palette, RotateCw, Sun, SunMoon, Wallet } from 'lucide-vue-next'
+import { storeToRefs } from 'pinia'
+import { computed, h, ref, watch } from 'vue'
 import { Label } from '@/components/ui/label'
 import {
   NumberField,
@@ -19,10 +23,6 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { MAX_UPDATE_INTERVAL, MIN_UPDATE_INTERVAL } from '@/lib/preferences'
-import { open } from '@tauri-apps/plugin-shell'
-import { Activity, BadgeInfo, BatteryCharging, CircleDashed, ExternalLink, Eye, EyeOff, Gauge, Languages, Moon, Palette, RotateCw, Sun, SunMoon, Wallet } from 'lucide-vue-next'
-import { storeToRefs } from 'pinia'
-import { computed, h, ref, watch } from 'vue'
 import { version } from '../package.json'
 import { events } from './bindings'
 import { Skeleton } from './components/ui/skeleton'
@@ -333,7 +333,7 @@ function SettingsSection(props: SettingsSectionProps) {
           {{ commitHash.slice(0, 7) }}
           <a
             class="ml-2 mr-1 text-xs text-muted-foreground underline flex items-center gap-1 cursor-pointer"
-            @click="open(`https://github.com/lzt1008/powerflow/commit/${commitHash}`)"
+            @click="openUrl(`https://github.com/justsrc/powrful/commit/${commitHash}`)"
           >
             View on GitHub
             <ExternalLink class="size-3 text-muted-foreground" />

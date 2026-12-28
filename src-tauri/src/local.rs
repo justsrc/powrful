@@ -63,7 +63,7 @@ impl From<&NormalizedResource> for StatusBarSample {
 }
 
 impl StatusBarSample {
-    fn value(self, status_bar_item: &StatusBarItem, show_charging: bool) -> f32 {
+    const fn value(self, status_bar_item: &StatusBarItem, show_charging: bool) -> f32 {
         if self.is_charging && show_charging {
             return self.system_in;
         }
@@ -95,7 +95,7 @@ pub struct PowerTickEvent {
     pub data: NormalizedResource,
 }
 
-fn has_smc_readings(smc: &SMCPowerData) -> bool {
+const fn has_smc_readings(smc: &SMCPowerData) -> bool {
     smc.battery_rate.is_some()
         || smc.delivery_rate.is_some()
         || smc.system_total.is_some()
@@ -124,7 +124,7 @@ impl<S: SMCReadSensor> Sampler<S> {
         Self::new_at(Instant::now())
     }
 
-    fn new_at(now: Instant) -> Self {
+    const fn new_at(now: Instant) -> Self {
         Self {
             smc: None,
             next_smc_attempt: now,
@@ -309,6 +309,10 @@ pub fn setup_sender_with_events<R: Runtime>(app: &impl Manager<R>) {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::float_cmp,
+    reason = "assertions compare computed values against exact expected fixtures"
+)]
 mod tests {
     use super::*;
     use tpower::{
@@ -364,7 +368,7 @@ mod tests {
             MIN_INTERVAL
         );
         assert_eq!(
-            make_interval(Duration::from_secs(86_400)).period(),
+            make_interval(Duration::from_hours(24)).period(),
             MAX_INTERVAL
         );
     }

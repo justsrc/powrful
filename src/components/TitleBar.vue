@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { commands } from '@/bindings'
 import { LaptopIcon, MobileIcon } from '@radix-icons/vue'
 import { ChevronLeft, History, SettingsIcon } from 'lucide-vue-next'
+import { commands } from '@/bindings'
 
 const tab = useTab()
 const data = usePowerData()

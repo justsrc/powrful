@@ -7,22 +7,6 @@ use core_foundation::{
 use serde::de::DeserializeOwned;
 use thiserror::Error;
 
-#[allow(
-    clippy::iter_skip_zero,
-    reason = "need to return the same iterator type"
-)]
-pub(crate) fn skip_until<T>(
-    iter: impl IntoIterator<Item = T> + ExactSizeIterator,
-    width: usize,
-) -> impl Iterator<Item = T> {
-    let len = iter.len();
-    if len < width {
-        iter.into_iter().skip(0)
-    } else {
-        iter.into_iter().skip(len - width)
-    }
-}
-
 #[derive(Debug, Error)]
 pub enum DictParseError {
     #[error("Failed to create XML data")]
@@ -32,6 +16,15 @@ pub enum DictParseError {
     Deserialize(#[from] plist::Error),
 }
 
+/// Converts a `CFDictionary` to the requested type via plist serialization.
+///
+/// # Errors
+/// Returns [`DictParseError`] if the dictionary cannot be converted to XML
+/// data or the resulting plist cannot be deserialized into `T`.
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "CFDictionary is a raw CF type passed by value by design"
+)]
 pub fn dict_into<T: DeserializeOwned>(data: CFDictionary) -> Result<T, DictParseError> {
     let data = unsafe {
         CFPropertyListCreateXMLData(kCFAllocatorDefault, data.to_CFPropertyList().as_CFTypeRef())
@@ -46,6 +39,7 @@ pub fn dict_into<T: DeserializeOwned>(data: CFDictionary) -> Result<T, DictParse
     Ok(plist::from_bytes::<T>(xml_data.bytes())?)
 }
 
+#[must_use]
 pub fn get_mac_name() -> Option<String> {
     let output = std::process::Command::new("scutil")
         .arg("--get")
@@ -54,27 +48,4 @@ pub fn get_mac_name() -> Option<String> {
         .ok()?;
 
     Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::skip_until;
-
-    #[test]
-    fn skip_until_keeps_all_when_shorter_than_width() {
-        let collected: Vec<_> = skip_until([1, 2].iter(), 5).collect();
-        assert_eq!(collected, vec![&1, &2]);
-    }
-
-    #[test]
-    fn skip_until_keeps_trailing_width_elements() {
-        let collected: Vec<_> = skip_until([1, 2, 3, 4, 5, 6].iter(), 2).collect();
-        assert_eq!(collected, vec![&5, &6]);
-    }
-
-    #[test]
-    fn skip_until_equal_length_keeps_everything() {
-        let collected: Vec<_> = skip_until([1, 2, 3].iter(), 3).collect();
-        assert_eq!(collected, vec![&1, &2, &3]);
-    }
 }

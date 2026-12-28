@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { formatChargingDuration } from '@/lib/format'
 import { BatteryCharging, BatteryFull, BatteryLow, BatteryMedium } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
+import { formatChargingDuration } from '@/lib/format'
 
 const power = usePower()
 const { t } = useI18n()

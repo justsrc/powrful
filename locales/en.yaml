@@ -76,7 +76,7 @@ settings:
 
 time:
   minute: minute|minute|minutes
-  hour: minute|hour|hours
+  hour: hour|hour|hours
 
 time_ago_options:
   day_future: in 0 days|tomorrow|in {n} days

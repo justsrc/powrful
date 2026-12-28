@@ -1,8 +1,8 @@
 import type { useI18n } from 'vue-i18n'
 
-import { formatChargingDuration } from '@/lib/format'
-
 import { describe, expect, it, vi } from 'vitest'
+
+import { formatChargingDuration } from '@/lib/format'
 
 type TranslateFn = ReturnType<typeof useI18n>['t']
 
