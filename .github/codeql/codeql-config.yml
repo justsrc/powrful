@@ -1,0 +1,8 @@
+# The extractor emits parse diagnostics for Vue SFCs (37 results on every
+# run) and cannot analyze them reliably, so they are excluded here and also
+# removed from the analyzed checkout in the workflow. The config content
+# also keys the overlay database cache, so stale entries created while Vue
+# files were present are not reused.
+paths-ignore:
+  - '**/*.vue'
+  - 'src/**/*.vue'
