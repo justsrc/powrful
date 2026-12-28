@@ -12,7 +12,7 @@ specta = [ "dep:specta" ]
 core-foundation = "0.10.0"
 libc = "0.2.168"
 mach = "0.3.2"
-io-kit-sys = "0.4.1"
+io-kit-sys = "0.5.0"
 anyhow = "1.0.94"
 plist = "1.7.0"
 
