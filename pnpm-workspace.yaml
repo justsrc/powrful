@@ -7,6 +7,11 @@ minimumReleaseAgeExclude:
   - vue-i18n@11.7.1
 
 trustPolicy: no-downgrade
+# @types/node dependency. 6.21.0 was published by the undici maintainer
+# in Nov 2024 without provenance, and no newer 6.x exists.
+trustPolicyExclude:
+  - undici-types@6.21.0
+
 shellEmulator: true
 verifyDepsBeforeRun: false
 
