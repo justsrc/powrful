@@ -8,8 +8,8 @@ resolver = "2"
 [workspace.dependencies]
 powrful-core = { path = "crates/powrful-core" }
 serde = { version = "1", features = [ "derive" ] }
-specta = "=2.0.0-rc.20"
-specta-typescript = "0.0.7"
+specta = "=2.0.0-rc.29"
+specta-typescript = "0.0.16"
 thiserror = "2"
 log = "0.4"
 derive_more = "1.0.0"

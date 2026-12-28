@@ -91,10 +91,10 @@ export function useSetup() {
   })
 
   const unlistenPreference = events.preferenceEvent.listen(({ payload }) => {
-    if ('theme' in payload) {
+    if (payload.theme !== undefined) {
       activeTheme.value = payload.theme
     }
-    if ('language' in payload) {
+    if (payload.language !== undefined) {
       activeLanguage.value = payload.language
       syncLocale(payload.language)
     }
