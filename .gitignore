@@ -27,5 +27,6 @@ target
 .env
 db.sqlite
 coverage
+*.tsbuildinfo
 
 AGENTS.md

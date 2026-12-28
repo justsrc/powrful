@@ -8,16 +8,16 @@ Powrful is a macOS desktop and menu bar application for monitoring power draw, b
 - **Menu bar popover.** Track live power usage from the macOS menu bar and open a compact status popover from the tray icon.
 - **iOS device monitoring.** View battery and charging telemetry for iOS devices connected over USB or Wi-Fi.
 - **Charging history and export.** Record charging sessions in a local SQLite database, view power curves over time, and export session data as JSON.
-- **Configurable interface.** Configure light, dark, or system appearance, English or Simplified Chinese locales, polling intervals, and the menu bar metric.
+- **Configurable interface.** Configure light, dark, or system appearance, English, Simplified Chinese, or Traditional Chinese locales, polling intervals, and the menu bar metric.
 
 ## Prerequisites
 
 Building and running Powrful from source requires macOS with these tools installed:
 
 - Xcode or Apple Command Line Tools for macOS SDK frameworks
-- Rust stable toolchain
-- Node.js
-- `pnpm`
+- Rust stable toolchain (see `rust-toolchain.toml`)
+- Node.js 22 (see `.node-version`)
+- `pnpm` 10 (see `packageManager` in `package.json`)
 
 ## Getting started
 
@@ -32,6 +32,17 @@ Build a release macOS application bundle:
 
 ```bash
 pnpm tauri build
+```
+
+## Installing a release build
+
+Release builds are ad-hoc signed — Powrful has no paid Apple Developer account, so builds are not notarized. On first launch, macOS Gatekeeper will block the app; allow it once:
+
+- **macOS 15 or later:** try to open the app, then go to **System Settings → Privacy & Security** and click **Open Anyway**. (On older macOS, right-click the app and choose **Open**.)
+- Or remove the quarantine flag in a terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Powrful.app
 ```
 
 ## Contributing

@@ -6,44 +6,67 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-macos:
+    timeout-minutes: 60
+    env:
+      SQLX_OFFLINE: 'true'
     strategy:
       matrix:
         include:
           - target: universal-apple-darwin
-    runs-on: macos-latest
+    runs-on: macos-26
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 21
+          node-version-file: .node-version
           cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
 
+      # Toolchain channel, components, and targets come from rust-toolchain.toml
       - name: install Rust
-        uses: dtolnay/rust-toolchain@v1
-        with:
-          toolchain: stable
-          targets: x86_64-apple-darwin,aarch64-apple-darwin
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
 
-      - uses: tauri-apps/tauri-action@v1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          prefix-key: release
+          save-if: ${{ startsWith(github.ref, 'refs/tags/') }}
+
+      - name: Verify tag matches app version
+        if: github.ref_type == 'tag'
+        run: |
+          expected="v$(jq -r .version src-tauri/tauri.conf.json)"
+          if [ "$expected" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match tauri.conf.json version $expected" >&2
+            exit 1
+          fi
+
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1
         env:
           # https://github.com/tauri-apps/tauri-action/issues/740
           CI: false
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          # No paid Apple Developer account, so no Developer ID cert or
+          # notarization. Ad-hoc signing keeps the universal binary runnable
+          # on Apple Silicon; first launch still needs a Gatekeeper override.
+          APPLE_SIGNING_IDENTITY: '-'
 
         with:
-          tagName: v__VERSION__
-          releaseName: v__VERSION__
+          tagName: ${{ github.ref_type == 'tag' && 'v__VERSION__' || '' }}
+          releaseName: ${{ github.ref_type == 'tag' && 'v__VERSION__' || '' }}
           releaseBody: See the assets to download this version and install.
           releaseDraft: true
-          prerelease: false
-          args: --target ${{ matrix.target }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          args: --target ${{ matrix.target }} -- --locked

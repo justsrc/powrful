@@ -5,66 +5,183 @@ on:
     branches:
       - main
   pull_request:
+  # Weekly full run so toolchain/runner/dependency drift surfaces even
+  # without code changes; also runs the security-audit job.
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      frontend: ${{ steps.set.outputs.frontend }}
+      rust: ${{ steps.set.outputs.rust }}
+    steps:
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
+        id: filter
+        if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+        with:
+          filters: |
+            frontend:
+              - 'src/**'
+              - 'locales/**'
+              - '.auto-imports/**'
+              - index.html
+              - popover.html
+              - settings.html
+              - package.json
+              - pnpm-lock.yaml
+              - vite.config.ts
+              - vite-shared.ts
+              - vitest.config.ts
+              - tsconfig.json
+              - tsconfig.node.json
+              - eslint.config.js
+              - tailwind.config.ts
+              - components.json
+              - bump.config.ts
+              - lefthook.yml
+              - .node-version
+              - .rustfmt.toml
+              - '.sqlx/**'
+              - '**/Cargo.toml'
+              - '.github/**'
+              - '.vscode/**'
+              - '**/*.md'
+            rust:
+              - 'crates/**'
+              - 'src-tauri/**'
+              - 'src/bindings.ts'
+              - Cargo.toml
+              - Cargo.lock
+              - .rustfmt.toml
+              - '.sqlx/**'
+              - '.cargo/audit.toml'
+              - rust-toolchain.toml
+              - rust-toolchain
+              - .github/workflows/ci.yaml
+
+      - name: Set outputs
+        id: set
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "frontend=${{ steps.filter.outputs.frontend }}" >> "$GITHUB_OUTPUT"
+            echo "rust=${{ steps.filter.outputs.rust }}" >> "$GITHUB_OUTPUT"
+          fi
+
   frontend:
-    name: Frontend (format, lint, typecheck, tests)
-    runs-on: ubuntu-latest
+    name: Frontend (lint, typecheck, tests, build)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 22
+          node-version-file: .node-version
           cache: pnpm
-
-      - uses: dtolnay/rust-toolchain@v1
-        with:
-          toolchain: stable
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Format & lint check
-        run: pnpm format:check
+      - name: Lint (eslint)
+        run: pnpm exec eslint .
+
+      # vite build (not vite optimize) regenerates both .auto-imports/*.d.ts
+      - name: Build (vite build)
+        run: pnpm exec vite build
 
       - name: Ensure auto-import declarations are up to date
-        run: |
-          pnpm exec vite optimize
-          git diff --exit-code -- .auto-imports/
+        run: git diff --exit-code -- .auto-imports/
 
       - name: Typecheck (vue-tsc)
         run: pnpm typecheck
 
       - name: Test (vitest)
-        run: pnpm exec vitest run
+        run: pnpm exec vitest run --coverage
 
   rust:
-    name: Rust (clippy, tests)
-    runs-on: macos-latest
+    name: Rust (fmt, clippy, tests)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: macos-26
     timeout-minutes: 20
+    env:
+      SQLX_OFFLINE: 'true'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: dtolnay/rust-toolchain@v1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          toolchain: stable
-          components: clippy
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - uses: Swatinem/rust-cache@v2
+      - name: Format check
+        run: cargo fmt --all --check
 
       - name: Lint (clippy)
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
+
+  security-audit:
+    name: Security audit
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Audit frontend dependencies
+        run: pnpm audit --prod
+
+      - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  # Always reports: path-skipped jobs count as passed, failures/cancellations
+  # fail the gate. Require this check (named "CI") in branch protection.
+  gate:
+    name: CI
+    needs: [changes, frontend, rust]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify required jobs
+        run: |
+          failed=0
+          for result in "${{ needs.changes.result }}" "${{ needs.frontend.result }}" "${{ needs.rust.result }}"; do
+            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
+              failed=1
+            fi
+          done
+          if [ "$failed" = "1" ]; then
+            echo "A required job failed or was cancelled." >&2
+            exit 1
+          fi
+          echo "Required jobs passed (path-skipped jobs count as passed)."
