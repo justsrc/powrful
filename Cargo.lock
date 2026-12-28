@@ -3310,7 +3310,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "powerflow"
+name = "powerfmt"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
+
+[[package]]
+name = "powrful"
 version = "0.2.2"
 dependencies = [
  "chrono",
@@ -3321,6 +3327,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "powrful-core",
  "serde",
  "serde_json",
  "specta",
@@ -3340,14 +3347,24 @@ dependencies = [
  "tauri-specta",
  "thiserror 2.0.24",
  "tokio",
- "tpower",
 ]
 
 [[package]]
-name = "powerfmt"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
+name = "powrful-core"
+version = "0.2.2"
+dependencies = [
+ "anyhow",
+ "core-foundation 0.10.1",
+ "derive_more 1.0.0",
+ "io-kit-sys",
+ "libc",
+ "log",
+ "mach",
+ "plist",
+ "serde",
+ "specta",
+ "thiserror 2.0.24",
+]
 
 [[package]]
 name = "precomputed-hash"
@@ -5278,23 +5295,6 @@ name = "tower-service"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
-
-[[package]]
-name = "tpower"
-version = "0.2.2"
-dependencies = [
- "anyhow",
- "core-foundation 0.10.1",
- "derive_more 1.0.0",
- "io-kit-sys",
- "libc",
- "log",
- "mach",
- "plist",
- "serde",
- "specta",
- "thiserror 2.0.24",
-]
 
 [[package]]
 name = "tracing"

@@ -1,15 +1,15 @@
 use std::{collections::HashMap, mem, ops::Div};
 
+use powrful_core::{
+    provider::{NormalizedData, NormalizedResource},
+    util::get_mac_name,
+};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use sqlx::SqlitePool;
 use tauri::{async_runtime, AppHandle, Manager};
 use tauri_specta::{Event, TypedEvent};
 use tokio::sync::mpsc;
-use tpower::{
-    provider::{NormalizedData, NormalizedResource},
-    util::get_mac_name,
-};
 
 use crate::{
     database::save_charging_history,
@@ -316,7 +316,7 @@ pub fn setup_history_recorder(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tpower::de::IORegistry;
+    use powrful_core::de::IORegistry;
 
     fn sample(level: i32, timestamp: i64) -> NormalizedResource {
         NormalizedResource::from(&IORegistry {

@@ -7,12 +7,7 @@ use std::{
 };
 
 use derive_more::derive::Deref;
-use serde::{Deserialize, Serialize};
-use specta::Type;
-use tauri::{async_runtime, AppHandle, Manager};
-use tauri_specta::Event;
-use tokio::{select, sync::mpsc, task::spawn_blocking, time};
-use tpower::{
+use powrful_core::{
     ffi::{
         core_foundation::runloop::CFRunLoopRun,
         wrapper::{Device, ServiceConnection},
@@ -21,6 +16,11 @@ use tpower::{
     },
     provider::{remote::get_device_ioreg, NormalizedResource},
 };
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use tauri::{async_runtime, AppHandle, Manager};
+use tauri_specta::Event;
+use tokio::{select, sync::mpsc, task::spawn_blocking, time};
 
 use crate::event::DeviceEvent;
 
