@@ -7,4 +7,18 @@ ignore = [
   # only in zbus 6.9.0 and the plugins have not migrated yet.
   # Remove this entry once those plugins move to zbus 6.
   "RUSTSEC-2026-0724",
+  # zvariant, zbus_names, and zvariant_derive are merged into zbus 6 and
+  # enter the lockfile only via tauri-plugin-notification and
+  # tauri-plugin-opener, and only for Linux targets; this app ships
+  # macOS-only, so none of them are compiled into the product.
+  # Remove these entries once those plugins move to zbus 6.
+  "RUSTSEC-2026-0370",
+  "RUSTSEC-2026-0371",
+  "RUSTSEC-2026-0372",
+  # glib enters the lockfile only via tray-icon's gtk stack, and only for
+  # Linux targets; this app ships macOS-only, so glib is never compiled
+  # into the product.
+  # Remove this entry once tray-icon moves to a glib release without the
+  # unsound VariantStrIter impls, or once Linux support is planned.
+  "RUSTSEC-2024-0429",
 ]
