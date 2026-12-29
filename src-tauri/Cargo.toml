@@ -53,7 +53,7 @@ tauri-specta = { version = "=2.0.0-rc.20", features = [
   "derive",
   "typescript"
 ] }
-strum = { version = "0.26.3", features = ["derive"] }
+strum = { version = "0.28.0", features = ["derive"] }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3.2", features = [
   "NSAppearance",
