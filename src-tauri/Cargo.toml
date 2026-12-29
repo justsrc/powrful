@@ -3,7 +3,7 @@ name = "powrful"
 version = "0.1.0"
 description = "Monitoring power usage of mac and iOS devices"
 authors = [ "Samuel Lyon", "Justin Jacob" ]
-edition = "2021"
+edition = "2024"
 rust-version = "1.94"
 license = "MIT"
 
@@ -43,13 +43,9 @@ tauri-plugin-nspopover = { git = "https://github.com/freethinkel/tauri-nspopover
 serde.workspace = true
 serde_json = "1"
 tokio = { version = "1.42.0", features = [ "full" ] }
-specta = { workspace = true, features = [
-  "chrono",
-  "serde",
-  "serde_json"
-] }
+specta = { workspace = true, features = ["derive"] }
 specta-typescript.workspace = true
-tauri-specta = { version = "=2.0.0-rc.20", features = [
+tauri-specta = { version = "=2.0.0-rc.30", features = [
   "derive",
   "typescript"
 ] }

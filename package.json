@@ -3,15 +3,19 @@
   "type": "module",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@10.34.10",
   "author": {
     "name": "Justin Jacob",
     "url": "https://github.com/justsrc"
   },
   "engines": {
     "node": ">=20",
-    "pnpm": ">=10"
+    "bun": ">=1.5.0"
   },
+  "trustedDependencies": [
+    "esbuild",
+    "lefthook",
+    "vue-demi"
+  ],
   "scripts": {
     "postinstall": "lefthook install",
     "dev": "vite",
@@ -30,65 +34,56 @@
     "format:check": "cargo fmt --all --check && eslint ."
   },
   "dependencies": {
-    "@number-flow/vue": "^0.3.4",
+    "@lucide/vue": "^1.96.0",
+    "@number-flow/vue": "^0.5.2",
     "@radix-icons/vue": "^1.0.0",
-    "@tauri-apps/api": "^2.12.5",
-    "@tauri-apps/plugin-dialog": "~2.8.4",
-    "@tauri-apps/plugin-fs": "~2.7.1",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "~2.9.0",
+    "@tauri-apps/plugin-fs": "~2.8.0",
     "@tauri-apps/plugin-log": "~2.10.2",
     "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-store/pinia": "5.0.2",
     "@unovis/ts": "^1.9.0",
     "@unovis/vue": "^1.9.0",
-    "@vueuse/core": "^12.8.2",
-    "@vueuse/motion": "^2.2.6",
+    "@vueuse/core": "^15.1.0",
+    "@vueuse/motion": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
-    "lucide-vue-next": "^0.469.0",
-    "pinia": "^2.3.1",
+    "pinia": "^4.1.1",
     "radix-vue": "^1.9.17",
-    "tailwind-merge": "^2.6.2",
+    "tailwind-merge": "^3.7.3",
     "tailwindcss-animate": "^1.0.7",
-    "tauri-plugin-pinia": "^0.10.3",
     "vue": "^3.5.48",
     "vue-i18n": "^11.7.1",
-    "vue-router": "^4.6.5"
+    "vue-router": "^5.7.7"
   },
   "devDependencies": {
-    "@antfu/eslint-config": "^3.16.0",
+    "@antfu/eslint-config": "^10.0.0",
     "@intlify/unplugin-vue-i18n": "^6.0.8",
     "@tailwindcss/forms": "^0.5.11",
+    "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.13.1",
-    "@types/node": "^22.20.8",
-    "@vitejs/plugin-vue": "^5.2.4",
-    "@vitejs/plugin-vue-jsx": "^4.2.0",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "@vitejs/plugin-vue-jsx": "^5.1.8",
+    "@vitest/coverage-v8": "^5.1.2",
     "@vue/test-utils": "^2.6.0",
-    "autoprefixer": "^10.7.1",
-    "bumpp": "^10.4.1",
-    "eslint": "^9.39.5",
+    "bumpp": "^12.3.0",
+    "eslint": "^10.17.0",
     "happy-dom": "^21.0.4",
     "lefthook": "^2.3.3",
-    "tailwindcss": "^3.4.19",
-    "typescript": "~5.6.3",
-    "unplugin-auto-import": "^0.19.0",
-    "unplugin-vue-components": "^0.28.0",
-    "vite": "^6.4.6",
-    "vitest": "^4.1.12",
-    "vue-tsc": "^2.2.12",
+    "typescript": "^6.0.3",
+    "unplugin-auto-import": "^21.1.0",
+    "unplugin-vue-components": "^32.1.0",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.5",
     "yaml": "^2.9.1"
   },
-  "pnpm": {
-    "verifyDepsBeforeRun": false,
-    "overrides": {
-      "glob@13": "^14.0.6",
-      "minimatch@10": "^11.0.8",
-      "minimatch@9": "^11.0.8"
-    },
-    "onlyBuiltDependencies": [
-      "esbuild",
-      "lefthook",
-      "vue-demi"
-    ]
+  "overrides": {
+    "glob@13": "^14.0.6",
+    "minimatch@10": "^11.0.8",
+    "minimatch@9": "^11.0.8"
   }
 }

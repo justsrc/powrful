@@ -1,7 +1,7 @@
 <script setup lang="tsx">
 import type { Component, SetupContext } from 'vue'
+import { Activity, BadgeInfo, BatteryCharging, CircleDashed, ExternalLink, Eye, EyeOff, Gauge, Languages, Moon, Palette, RotateCw, Sun, SunMoon, Wallet } from '@lucide/vue'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { Activity, BadgeInfo, BatteryCharging, CircleDashed, ExternalLink, Eye, EyeOff, Gauge, Languages, Moon, Palette, RotateCw, Sun, SunMoon, Wallet } from 'lucide-vue-next'
 import { storeToRefs } from 'pinia'
 import { computed, h, ref, watch } from 'vue'
 import { Label } from '@/components/ui/label'
@@ -84,7 +84,9 @@ function SettingsItem(props: SettingsItemProps, { slots }: SetupContext) {
           </span>
         </div>
       </div>
-      {slots.default ? slots.default() : null}
+      {slots.default
+        ? slots.default()
+        : null}
     </div>
   )
 }

@@ -81,7 +81,7 @@ pub fn setup_traffic_light_positioner<R: Runtime>(window: WebviewWindow<R>) {
 
     use cocoa::{
         appkit::NSWindow,
-        base::{id, BOOL},
+        base::{BOOL, id},
         foundation::NSUInteger,
     };
     use objc::runtime::{Object, Sel};

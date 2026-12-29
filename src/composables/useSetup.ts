@@ -1,7 +1,8 @@
+import type { Theme } from '@/bindings'
 import { usePreferredDark, usePreferredLanguages } from '@vueuse/core'
 import { onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { commands, events, type Theme } from '@/bindings'
+import { commands, events } from '@/bindings'
 import { resolveActiveLocale, resolvePreferredLocale } from '@/lib/locale'
 import { startPreference, usePreference } from '@/stores/preference'
 
@@ -28,7 +29,9 @@ export function useSetup() {
   }
 
   const syncDarkClass = (theme: Theme) => {
-    const isDark = theme === 'system' ? getSystemDark(preferDark.value) : theme === 'dark'
+    const isDark = theme === 'system'
+      ? getSystemDark(preferDark.value)
+      : theme === 'dark'
     document.documentElement.classList.toggle('dark', isDark)
   }
 
@@ -88,10 +91,10 @@ export function useSetup() {
   })
 
   const unlistenPreference = events.preferenceEvent.listen(({ payload }) => {
-    if ('theme' in payload) {
+    if (payload.theme !== undefined) {
       activeTheme.value = payload.theme
     }
-    if ('language' in payload) {
+    if (payload.language !== undefined) {
       activeLanguage.value = payload.language
       syncLocale(payload.language)
     }

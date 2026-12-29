@@ -13,7 +13,10 @@ watchEffect(() => {
   titleBar.shouldDisplayShadow.value = y.value > 0
 })
 
-watch([tab, () => route.path], async () => {
+watch([
+  tab,
+  () => route.path,
+], async () => {
   await nextTick()
   if (target.value)
     target.value.scrollTop = 0

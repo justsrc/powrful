@@ -7,20 +7,20 @@ use std::{
 };
 
 use core_foundation::{
-    base::{kCFAllocatorDefault, mach_port_t, TCFType},
+    base::{TCFType, kCFAllocatorDefault, mach_port_t},
     dictionary::{CFDictionary, CFMutableDictionaryRef},
 };
 use derive_more::Add;
 use io_kit_sys::{
-    ret::kIOReturnSuccess, IOMasterPort, IOObjectRelease, IORegistryEntryCreateCFProperties,
-    IOServiceGetMatchingService, IOServiceMatching,
+    IOMasterPort, IOObjectRelease, IORegistryEntryCreateCFProperties, IOServiceGetMatchingService,
+    IOServiceMatching, ret::kIOReturnSuccess,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    de::{repr, IORegistry},
-    ffi::{smc::SMCPowerData, InterfaceType},
-    util::{dict_into, DictParseError},
+    de::{IORegistry, repr},
+    ffi::{InterfaceType, smc::SMCPowerData},
+    util::{DictParseError, dict_into},
 };
 
 pub mod remote;
@@ -49,21 +49,33 @@ pub struct NormalizedResource {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct NormalizedData {
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub system_in: f32,
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub system_load: f32,
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub battery_power: f32,
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub adapter_power: f32,
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub efficiency_loss: f32,
     /// 0 if not available
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub brightness_power: f32,
     /// 0 if not available
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub heatpipe_power: f32,
     pub battery_level: i32,
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub absolute_battery_level: f32,
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub temperature: f32,
 
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub adapter_watts: f32,
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub adapter_voltage: f32,
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub adapter_amperage: f32,
 }
 

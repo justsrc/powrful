@@ -1,5 +1,5 @@
 <script setup lang="tsx">
-import { Battery, CloudLightningIcon, Cpu, Laptop, Monitor, Smartphone } from 'lucide-vue-next'
+import { Battery, CloudLightningIcon, Cpu, Laptop, Monitor, Smartphone } from '@lucide/vue'
 import CommonTooltip from './CommonTooltip.vue'
 
 const formatter = new Intl.NumberFormat('en-US', {
@@ -42,7 +42,9 @@ const power = usePower()
 
 const efficiencyLossMw = computed(() => {
   const loss = power.value.efficiencyLoss
-  return Number.isFinite(loss) && loss > 0 ? Math.round(loss * 1000) : 0
+  return Number.isFinite(loss) && loss > 0
+    ? Math.round(loss * 1000)
+    : 0
 })
 
 const isBatteryIdle = computed(() =>

@@ -1,11 +1,11 @@
 use std::collections::HashSet;
 
-use database::{setup_database, ChargingHistory};
-use device::{setup_device_listener, start_device_sender, DevicePowerTickEvent, DeviceState};
+use database::{ChargingHistory, setup_database};
+use device::{DevicePowerTickEvent, DeviceState, setup_device_listener, start_device_sender};
 use event::{DeviceEvent, PowerUpdatedEvent, PreferenceEvent, Theme, WindowLoadedEvent};
 use ext::WebviewWindowExt;
-use history::{setup_history_recorder, ChargingHistoryDetail, HistoryRecordedEvent};
-use local::{setup_sender_with_events, PowerTickEvent};
+use history::{ChargingHistoryDetail, HistoryRecordedEvent, setup_history_recorder};
+use local::{PowerTickEvent, setup_sender_with_events};
 use menu::setup_menu;
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark,
@@ -14,7 +14,7 @@ use objc2_app_kit::{
 use objc2_foundation::MainThreadMarker;
 use powrful_core::ffi::InterfaceType;
 #[cfg(any(debug_assertions, test))]
-use specta_typescript::{BigIntExportBehavior, Typescript};
+use specta_typescript::Typescript;
 use sqlx::{Pool, Sqlite};
 use tauri::{ActivationPolicy, AppHandle, Manager, RunEvent, Runtime, State, Window, WindowEvent};
 use tauri_plugin_nspopover::AppExt as _;
@@ -38,7 +38,6 @@ mod tray_icon;
 mod util;
 
 #[tauri::command]
-#[specta::specta]
 #[allow(
     clippy::needless_pass_by_value,
     reason = "Tauri injects an owned AppHandle into commands"
@@ -78,7 +77,6 @@ fn hide_main_window<R: Runtime>(app: &AppHandle<R>) {
 }
 
 #[tauri::command]
-#[specta::specta]
 #[allow(
     clippy::needless_pass_by_value,
     reason = "Tauri injects an owned AppHandle into commands"
@@ -95,7 +93,6 @@ pub(crate) fn open_settings_window<R: Runtime>(app: &AppHandle<R>) {
 }
 
 #[tauri::command]
-#[specta::specta]
 #[allow(
     clippy::needless_pass_by_value,
     reason = "Tauri injects an owned AppHandle into commands"
@@ -106,7 +103,6 @@ fn is_main_window_hidden(app: AppHandle) -> bool {
 }
 
 #[tauri::command]
-#[specta::specta]
 #[allow(
     clippy::needless_pass_by_value,
     reason = "Tauri injects State by value into commands"
@@ -119,7 +115,6 @@ fn get_device_name(
 }
 
 #[tauri::command]
-#[specta::specta]
 fn get_mac_name() -> Option<String> {
     powrful_core::util::get_mac_name()
 }
@@ -149,7 +144,6 @@ fn apply_native_theme<R: Runtime>(app: &AppHandle<R>, theme: &Theme) {
 }
 
 #[tauri::command]
-#[specta::specta]
 #[allow(
     clippy::needless_pass_by_value,
     reason = "Tauri/specta inject owned AppHandle and deserialized Theme into commands"
@@ -167,7 +161,6 @@ fn switch_theme(theme: Theme, app: AppHandle) {
 }
 
 #[tauri::command]
-#[specta::specta]
 async fn get_detail_by_id(
     id: i64,
     db: State<'_, Pool<Sqlite>>,
@@ -179,7 +172,6 @@ async fn get_detail_by_id(
 }
 
 #[tauri::command]
-#[specta::specta]
 async fn delete_history_by_id(id: i64, db: State<'_, Pool<Sqlite>>) -> Result<u64, String> {
     database::delete_history_by_id(&db, id)
         .await
@@ -188,7 +180,6 @@ async fn delete_history_by_id(id: i64, db: State<'_, Pool<Sqlite>>) -> Result<u6
 }
 
 #[tauri::command]
-#[specta::specta]
 async fn get_all_charging_history(
     db: State<'_, Pool<Sqlite>>,
 ) -> Result<Vec<ChargingHistory>, String> {
@@ -197,8 +188,11 @@ async fn get_all_charging_history(
         .map_err(|e| e.to_string())
 }
 
-fn specta_builder() -> tauri_specta::Builder {
+fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
+        .dangerously_cast_bigints_to_number()
+        .error_handling(tauri_specta::ErrorHandlingMode::Result)
+        .disable_serde_phases()
         .commands(collect_commands![
             open_app,
             is_main_window_hidden,
@@ -224,12 +218,7 @@ fn specta_builder() -> tauri_specta::Builder {
 #[cfg(any(debug_assertions, test))]
 fn export_bindings(builder: &tauri_specta::Builder<tauri::Wry>, path: &str) {
     builder
-        .export(
-            Typescript::default()
-                .bigint(BigIntExportBehavior::Number)
-                .header("// @ts-nocheck"),
-            path,
-        )
+        .export(Typescript::default().header("// @ts-nocheck"), path)
         .expect("Failed to export typescript bindings");
 }
 
@@ -281,7 +270,7 @@ pub fn run() {
         .menu(setup_menu)
         .on_window_event(handle_window_event)
         .setup(move |app| {
-            specta.mount_events(app);
+            specta.mount_events(app)?;
 
             setup_database(app.handle().clone())?;
 

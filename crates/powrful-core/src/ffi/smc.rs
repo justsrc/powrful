@@ -11,10 +11,10 @@ use core::{mem::size_of, str};
 use std::{collections::HashMap, ffi::CString, str::FromStr};
 
 use io_kit_sys::{
-    ret::{kIOReturnError, kIOReturnNotFound},
-    types::{io_connect_t, io_service_t},
     IOConnectCallStructMethod, IOIteratorNext, IOMasterPort, IOObjectRelease, IOServiceClose,
     IOServiceGetMatchingServices, IOServiceMatching, IOServiceOpen,
+    ret::{kIOReturnError, kIOReturnNotFound},
+    types::{io_connect_t, io_service_t},
 };
 use mach::{kern_return, kern_return::kern_return_t, port::mach_port_t, traps::mach_task_self};
 use serde::{Deserialize, Serialize};

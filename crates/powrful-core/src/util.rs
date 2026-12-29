@@ -1,5 +1,5 @@
 use core_foundation::{
-    base::{kCFAllocatorDefault, TCFType},
+    base::{TCFType, kCFAllocatorDefault},
     data::CFData,
     dictionary::CFDictionary,
     propertylist::{CFPropertyListCreateXMLData, CFPropertyListSubClass},

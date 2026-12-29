@@ -1,6 +1,7 @@
+import type { Reactive, Ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, nextTick, reactive, type Reactive, ref, type Ref } from 'vue'
+import { defineComponent, nextTick, reactive, ref } from 'vue'
 import { useSetup } from '../useSetup'
 
 interface MockPreference {
@@ -132,12 +133,16 @@ describe('useSetup', () => {
     await flushAsync()
     expect(mockState.locale.value).toBe('zh-TW')
 
-    mockState.preferenceListener?.({ payload: { language: 'en-GB' } })
+    mockState.preferenceListener?.({
+      payload: { language: 'en-GB' },
+    })
     await flushAsync()
     expect(mockState.locale.value).toBe('en')
 
     mockState.preference.language = 'auto'
-    mockState.preferenceListener?.({ payload: { language: 'auto' } })
+    mockState.preferenceListener?.({
+      payload: { language: 'auto' },
+    })
     await flushAsync()
     expect(mockState.locale.value).toBe('zh-TW')
 
@@ -203,11 +208,15 @@ describe('useSetup', () => {
 
     expect(document.documentElement.classList.contains('dark')).toBe(true)
 
-    mockState.preferenceListener?.({ payload: { theme: 'light' } })
+    mockState.preferenceListener?.({
+      payload: { theme: 'light' },
+    })
     await nextTick()
     expect(document.documentElement.classList.contains('dark')).toBe(false)
 
-    mockState.preferenceListener?.({ payload: { theme: 'dark' } })
+    mockState.preferenceListener?.({
+      payload: { theme: 'dark' },
+    })
     await nextTick()
     expect(document.documentElement.classList.contains('dark')).toBe(true)
 

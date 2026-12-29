@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { ChargingHistory, ChargingHistoryDetail } from '@/bindings'
+import { Download, EllipsisVertical, Loader2, Trash2 } from '@lucide/vue'
 import { save } from '@tauri-apps/plugin-dialog'
 import { create } from '@tauri-apps/plugin-fs'
 import { error as logerror } from '@tauri-apps/plugin-log'
 import { format, formatDuration, intervalToDuration } from 'date-fns'
-import { Download, EllipsisVertical, Loader2, Trash2 } from 'lucide-vue-next'
 import { commands } from '@/bindings'
 import CustomChartTooltip from '@/components/chart/CustomChartTooltip.vue'
 import { useHistory } from '@/composables/useHistory'
@@ -55,7 +55,9 @@ const durationText = computed(() => {
     end: props.timestamp * 1000 + props.chargingTime * 1000,
   })
   return formatDuration(duration, {
-    format: props.chargingTime < 60 ? ['seconds'] : ['hours', 'minutes'],
+    format: props.chargingTime < 60
+      ? ['seconds']
+      : ['hours', 'minutes'],
     locale: shortEnDistanceLocale,
   }) || '—'
 })

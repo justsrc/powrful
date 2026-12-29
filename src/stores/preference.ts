@@ -45,7 +45,7 @@ export function startPreference(preference = usePreference()): Promise<void> {
     .then(async () => {
       const repaired = sanitizePreferences(preference)
       for (const [key, value] of Object.entries(repaired)) {
-        await events.preferenceEvent.emit({ [key]: value } as PreferenceEvent).catch(() => {})
+        await events.preferenceEvent.emit({ [key]: value } as unknown as PreferenceEvent).catch(() => {})
       }
     })
     .catch((error) => {

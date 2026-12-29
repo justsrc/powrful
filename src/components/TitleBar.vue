@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { ChevronLeft, History, SettingsIcon } from '@lucide/vue'
 import { LaptopIcon, MobileIcon } from '@radix-icons/vue'
-import { ChevronLeft, History, SettingsIcon } from 'lucide-vue-next'
 import { commands } from '@/bindings'
 
 const tab = useTab()
@@ -17,7 +17,7 @@ const {
   <div
     data-tauri-drag-region
     class="sticky top-0 flex justify-between items-center z-10 pt-2 pr-4 transition-shadow bg-background"
-    :class="{ shadow: shouldDisplayShadow }"
+    :class="{ 'shadow-sm': shouldDisplayShadow }"
   >
     <div class="ml-[6rem] flex items-center gap-2">
       <div

@@ -4,7 +4,7 @@ macro_rules! cfstr {
         core_foundation::string::CFString::from_static_string($literal)
     };
 
-    ($expr:expr) => {
+    ($expr:expr_2021) => {
         core_foundation::string::CFString::new($expr)
     };
 }

@@ -3,11 +3,15 @@ import type { useI18n } from 'vue-i18n'
 import { enUS } from 'date-fns/locale'
 
 export function formatChargingDuration(seconds: number, t: ReturnType<typeof useI18n>['t']) {
-  const safeSeconds = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0
+  const safeSeconds = Number.isFinite(seconds) && seconds > 0
+    ? Math.floor(seconds)
+    : 0
   const totalMinutes = Math.floor(safeSeconds / 60)
   const hours = Math.floor(totalMinutes / 60)
   const minutes = totalMinutes % 60
-  return hours > 0 ? `${hours}${t('time.hour', hours)} ${minutes}${t('time.minute', minutes)}` : `${minutes}${t('time.minute', minutes)}`
+  return hours > 0
+    ? `${hours}${t('time.hour', hours)} ${minutes}${t('time.minute', minutes)}`
+    : `${minutes}${t('time.minute', minutes)}`
 }
 
 export const shortEnDistanceLocale: Locale = {

@@ -16,7 +16,9 @@ export interface PowerBarLayout {
 }
 
 function nonNegative(value: number): number {
-  return Number.isFinite(value) && value > 0 ? value : 0
+  return Number.isFinite(value) && value > 0
+    ? value
+    : 0
 }
 
 /**
@@ -35,7 +37,9 @@ export function buildPowerBarLayout(input: PowerBarInput): PowerBarLayout {
   if (onExternalPower) {
     // Only attribute surplus adapter delivery to battery charging when charging is active;
     // otherwise 1s lag on SMC PSTR vs PDTR creates transient Battery In segments on idle AC.
-    const batteryIn = input.isCharging ? Math.max(systemIn - systemLoad, 0) : 0
+    const batteryIn = input.isCharging
+      ? Math.max(systemIn - systemLoad, 0)
+      : 0
     if (batteryIn > 0)
       parts.batteryIn = batteryIn
     if (efficiencyLoss > 0)
@@ -67,6 +71,8 @@ export function buildPowerBarLayout(input: PowerBarInput): PowerBarLayout {
   return {
     parts,
     offsets,
-    sum: sum > 0 ? sum : 1,
+    sum: sum > 0
+      ? sum
+      : 1,
   }
 }

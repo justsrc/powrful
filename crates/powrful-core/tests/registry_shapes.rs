@@ -9,7 +9,7 @@
 )]
 
 use powrful_core::{
-    de::{repr, IORegistry},
+    de::{IORegistry, repr},
     provider::NormalizedResource,
 };
 

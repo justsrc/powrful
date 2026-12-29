@@ -159,12 +159,14 @@ export function usePowerData() {
 
 export function usePowerRaw() {
   return computed<
-    RawPowerData & { isLocal: true } |
-    RemotePowerData & { isLocal: false }
+    RawPowerData & { isLocal: true }
+    | RemotePowerData & { isLocal: false }
   >(() => {
     const isLocal = tab.value === 'local'
     return {
-      ...isLocal ? currentPower.value : (power.remote[tab.value] ?? emptyRemoteRaw),
+      ...isLocal
+        ? currentPower.value
+        : (power.remote[tab.value] ?? emptyRemoteRaw),
       isLocal,
     } as any
   })

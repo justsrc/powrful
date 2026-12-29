@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import type { TabsListProps } from 'radix-vue'
 import type { HTMLAttributes } from 'vue'
-import { TabsList, type TabsListProps } from 'radix-vue'
+import { TabsList } from 'radix-vue'
 import { cn } from '@/lib/utils'
 
 const props = defineProps<TabsListProps & { class?: HTMLAttributes['class'] }>()
@@ -22,8 +23,8 @@ const style = ref({
 
 function updateIndicator() {
   const activeTab
-  = Array.from(t.value?.$el.children as NodeListOf<HTMLDivElement> || [])
-    .find(el => el.dataset.state === 'active') || t.value?.$el.children[0]
+    = Array.from(t.value?.$el.children as NodeListOf<HTMLDivElement> || [])
+      .find(el => el.dataset.state === 'active') || t.value?.$el.children[0]
 
   if (activeTab) {
     if (style.value.left && transitionClass.value.length === 0) {
@@ -78,7 +79,7 @@ onUnmounted(() => observer?.disconnect())
     <slot />
   </TabsList>
   <div
-    class="absolute rounded-md bg-background shadow-sm"
+    class="absolute rounded-md bg-background shadow-xs"
     :class="transitionClass"
     :style
   />

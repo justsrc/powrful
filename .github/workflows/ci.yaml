@@ -45,7 +45,8 @@ jobs:
               - popover.html
               - settings.html
               - package.json
-              - pnpm-lock.yaml
+              - bun.lock
+              - .bun-version
               - vite.config.ts
               - vite-shared.ts
               - vitest.config.ts
@@ -77,6 +78,8 @@ jobs:
               - popover.html
               - settings.html
               - package.json
+              - bun.lock
+              - .bun-version
               - vite.config.ts
               - vite-shared.ts
               - vitest.config.ts
@@ -121,28 +124,36 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .node-version
-          cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: bun install --frozen-lockfile
 
       # vite build (not vite optimize) regenerates both .auto-imports/*.d.ts
       - name: Build (vite build)
-        run: pnpm exec vite build
+        run: ./node_modules/.bin/vite build
 
       - name: Ensure auto-import declarations are up to date
         run: git diff --exit-code -- .auto-imports/
 
       - name: Typecheck (vue-tsc)
-        run: pnpm typecheck
+        run: bun run typecheck
 
       - name: Test (vitest)
-        run: pnpm exec vitest run --coverage
+        run: ./node_modules/.bin/vitest run --coverage
 
   lint:
     name: Lint (eslint)
@@ -153,18 +164,26 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .node-version
-          cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: bun install --frozen-lockfile
 
       - name: Lint (eslint)
-        run: pnpm exec eslint .
+        run: ./node_modules/.bin/eslint .
 
   rust:
     name: Rust (fmt, clippy, tests)
@@ -206,10 +225,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
 
       - name: Audit frontend dependencies
-        run: pnpm audit --prod
+        run: bun audit --prod
 
       - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2
         with:

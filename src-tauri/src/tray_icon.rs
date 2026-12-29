@@ -1,8 +1,8 @@
 use objc2_app_kit::{NSFont, NSFontWeightRegular};
 use tauri::{
+    AppHandle, Manager, Runtime,
     menu::{Menu, MenuBuilder, MenuItemBuilder},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, Runtime,
 };
 use tauri_plugin_nspopover::{AppExt, ToPopoverOptions, WindowExt as _};
 use tauri_plugin_pinia::ManagerExt;

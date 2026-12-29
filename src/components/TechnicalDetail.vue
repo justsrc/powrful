@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Battery, CloudLightning, Cpu, Thermometer } from 'lucide-vue-next'
+import { Battery, CloudLightning, Cpu, Thermometer } from '@lucide/vue'
 
 const power = usePower()
 

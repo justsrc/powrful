@@ -1,7 +1,5 @@
 import process from 'node:process'
 
-import autoprefixer from 'autoprefixer'
-import tailwind from 'tailwindcss'
 import { defineConfig } from 'vite'
 
 import { sharedAlias, sharedDefine, sharedPlugins } from './vite-shared'
@@ -11,11 +9,6 @@ const host = process.env.TAURI_DEV_HOST
 // https://vitejs.dev/config/
 export default defineConfig(async mode => ({
   plugins: sharedPlugins,
-  css: {
-    postcss: {
-      plugins: [tailwind(), autoprefixer()],
-    },
-  },
   resolve: {
     alias: sharedAlias,
   },

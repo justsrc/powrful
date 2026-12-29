@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { RadioGroupRoot, type RadioGroupRootEmits, type RadioGroupRootProps, useForwardPropsEmits } from 'radix-vue'
-import { computed, type HTMLAttributes } from 'vue'
+import type { RadioGroupRootEmits, RadioGroupRootProps } from 'radix-vue'
+import type { HTMLAttributes } from 'vue'
+import { RadioGroupRoot, useForwardPropsEmits } from 'radix-vue'
+import { computed } from 'vue'
 import { cn } from '@/lib/utils'
 
 const props = defineProps<RadioGroupRootProps & { class?: HTMLAttributes['class'] }>()

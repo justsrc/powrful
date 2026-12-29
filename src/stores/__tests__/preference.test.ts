@@ -18,7 +18,9 @@ vi.mock('@/bindings', () => ({
 describe('startPreference', () => {
   beforeEach(() => {
     const pinia = createPinia()
-    pinia.use(() => ({ $tauri: { start: mockStart } as any }))
+    pinia.use(() => ({
+      $tauri: { start: mockStart } as any,
+    }))
     createApp({}).use(pinia)
     setActivePinia(pinia)
     mockEmit.mockReset().mockResolvedValue(undefined)

@@ -174,7 +174,7 @@ impl IORegistry {
 
 #[cfg(test)]
 mod tests {
-    use super::{repr, IORegistry};
+    use super::{IORegistry, repr};
 
     fn parse_registry(entries: &str) -> Result<repr::IORegistry, plist::Error> {
         let xml = format!(
