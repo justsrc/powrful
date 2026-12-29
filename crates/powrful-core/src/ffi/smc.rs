@@ -16,7 +16,7 @@ use io_kit_sys::{
     ret::{kIOReturnError, kIOReturnNotFound},
     types::{io_connect_t, io_service_t},
 };
-use mach::{kern_return, kern_return::kern_return_t, port::mach_port_t, traps::mach_task_self};
+use mach2::{kern_return, kern_return::kern_return_t, port::mach_port_t, traps::mach_task_self};
 use serde::{Deserialize, Serialize};
 
 // Kernel values
